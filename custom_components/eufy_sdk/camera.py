@@ -100,10 +100,12 @@ class EufySdkCamera(CoordinatorEntity["EufySdkDataUpdateCoordinator"], Camera):
             else None
         )
         self._stream_id = source["id"] if source else sn
-        # An older bridge's view (or output) may not carry a stream path.
+        # A view with no stream path must keep its own index. The device path
+        # has no view query, so it is only the fallback for the primary view.
+        viewed = f"/stream/{sn}?view={self._view}"
         self._stream_path = (
             (source or {}).get("stream")
-            or coordinator.data.get(sn, {}).get("stream")
+            or (viewed if self._view else coordinator.data.get(sn, {}).get("stream"))
             or f"/stream/{sn}"
         )
         self._snapshot_path = source["snapshot"] if source else None

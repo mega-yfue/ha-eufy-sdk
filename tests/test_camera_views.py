@@ -184,14 +184,17 @@ class CameraViewTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
 
-    async def test_a_battery_view_without_a_stream_path_falls_back(self) -> None:
+    async def test_a_battery_view_without_a_stream_path_keeps_its_view(self) -> None:
         views = deepcopy(VIEWS)
         for view in views:
             del view["stream"]
         cameras, _ = await setup_camera(views=views, power="battery")
         self.assertEqual(
             [await cam.stream_source() for cam in cameras],
-            [f"http://bridge:3000/stream/{SN}"] * 2,
+            [
+                f"http://bridge:3000/stream/{SN}",
+                f"http://bridge:3000/stream/{SN}?view=1",
+            ],
         )
 
     async def test_legacy_and_single_view_bridges_keep_one_primary_camera(self) -> None:
