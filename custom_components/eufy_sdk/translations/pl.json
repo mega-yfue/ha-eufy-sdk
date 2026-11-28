@@ -42,6 +42,9 @@
       "open_lid": {
         "name": "Otwórz pokrywę"
       },
+      "toss_treat": {
+        "name": "Rzuć przysmak"
+      },
       "take_screenshot": {
         "name": "Zrób zrzut ekranu"
       },
@@ -126,6 +129,14 @@
       },
       "zoom": {
         "name": "Powiększenie"
+      },
+      "toss_distance": {
+        "name": "Odległość rzutu",
+        "state": {
+          "near": "Blisko",
+          "middle": "Średnio",
+          "far": "Daleko"
+        }
       }
     },
     "sensor": {
