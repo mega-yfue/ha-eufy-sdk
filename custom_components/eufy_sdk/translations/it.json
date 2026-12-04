@@ -35,6 +35,12 @@
       },
       "open_lid": {
         "name": "Apri sportello"
+      },
+      "take_screenshot": {
+        "name": "Scatta screenshot"
+      },
+      "take_screenshot_view": {
+        "name": "Scatta screenshot (View {view})"
       }
     },
     "event": {
@@ -48,6 +54,12 @@
     "image": {
       "last_event": {
         "name": "Ultimo evento"
+      },
+      "last_screen": {
+        "name": "Ultima schermata"
+      },
+      "last_screen_view": {
+        "name": "Ultima schermata (View {view})"
       }
     },
     "select": {
@@ -60,7 +72,8 @@
           "default": "Predefinita",
           "auto": "Automatica",
           "stored": "Salvata",
-          "live": "Dal vivo"
+          "live": "Dal vivo",
+          "screen": "Ultima schermata (ultima immagine guardata)"
         }
       }
     },

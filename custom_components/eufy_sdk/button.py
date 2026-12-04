@@ -11,6 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from . import presets
 from .const import DOMAIN
 from .entity import EufySdkDeviceEntity, has_capability
+from .last_screen import last_screen_views
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -52,6 +53,14 @@ async def async_setup_entry(
         EufyRefreshEventButton(coordinator, sn)
         for sn, dev in coordinator.data.items()
         if dev.get("stream")
+    )
+    # "Take Screenshot" per camera (same set): the only way besides live viewing to
+    # update the "Last screen" image — on demand, never on a timer (battery). Gated on
+    # `lastScreen`: an older bridge has no `screen.take`, so the button could only fail.
+    entities.extend(
+        EufyTakeScreenshotButton(coordinator, sn, view=view["view"])
+        for sn, dev in coordinator.data.items()
+        for view in last_screen_views(dev)
     )
     # The d-pad and the preset actions, gated on the `ptz` capability the bridge
     # reports: a fixed camera has no `ptz` surface, so the bridge would refuse every
@@ -132,6 +141,33 @@ class EufyRefreshEventButton(EufySdkDeviceEntity, ButtonEntity):
         """Ask the bridge to re-pull the newest event cover (nudges the Image)."""
         client = self.client
         await client.refresh_event_image(self._sn)
+
+
+class EufyTakeScreenshotButton(EufySdkDeviceEntity, ButtonEntity):
+    """Take a fresh still from the camera now and keep it as its 'Last screen'."""
+
+    _attr_icon = "mdi:camera"
+    _attr_translation_key = "take_screenshot"
+
+    def __init__(
+        self, coordinator: EufySdkDataUpdateCoordinator, sn: str, *, view: int = 0
+    ) -> None:
+        """Bind to a camera/doorbell serial."""
+        super().__init__(coordinator, sn)
+        self._attr_unique_id = f"{sn}_take_screenshot"
+        self._view = view
+        if view != 0:
+            self._attr_unique_id = f"{sn}_take_screenshot_view_{view}"
+            self._attr_translation_key = "take_screenshot_view"
+            self._attr_translation_placeholders = {"view": str(view)}
+
+    async def async_press(self) -> None:
+        """Ask the bridge for a fresh still (wakes a battery camera)."""
+        client = self.client
+        if self._view == 0:
+            await client.take_screenshot(self._sn)
+        else:
+            await client.take_screenshot(self._sn, view=self._view)
 
 
 class EufySdkPtzButton(EufySdkDeviceEntity, ButtonEntity):

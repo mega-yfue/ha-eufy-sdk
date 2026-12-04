@@ -35,6 +35,12 @@
       },
       "open_lid": {
         "name": "Open lid"
+      },
+      "take_screenshot": {
+        "name": "Take Screenshot"
+      },
+      "take_screenshot_view": {
+        "name": "Take Screenshot (View {view})"
       }
     },
     "event": {
@@ -43,11 +49,46 @@
       },
       "detection": {
         "name": "Detection"
+      },
+      "lock_event": {
+        "name": "Lock event",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "locked": "Locked",
+              "unlocked": "Unlocked"
+            }
+          },
+          "method": {
+            "name": "Method",
+            "state": {
+              "manual": "Manual",
+              "automatic": "Automatic",
+              "password": "Password",
+              "fingerprint": "Fingerprint",
+              "app": "App",
+              "keypad": "Keypad",
+              "temporary_password": "Temporary password"
+            }
+          },
+          "user": {
+            "name": "User"
+          },
+          "code": {
+            "name": "Event code"
+          }
+        }
       }
     },
     "image": {
       "last_event": {
         "name": "Last event"
+      },
+      "last_screen": {
+        "name": "Last screen"
+      },
+      "last_screen_view": {
+        "name": "Last screen (View {view})"
       }
     },
     "select": {
@@ -60,7 +101,8 @@
           "default": "Default",
           "auto": "Automatic",
           "stored": "Stored",
-          "live": "Live"
+          "live": "Live",
+          "screen": "Last screen (last watched picture)"
         }
       }
     },
@@ -70,6 +112,24 @@
       },
       "last_person": {
         "name": "Last person"
+      },
+      "last_lock_method": {
+        "name": "Last lock method",
+        "state": {
+          "manual": "Manual",
+          "automatic": "Automatic",
+          "password": "Password",
+          "fingerprint": "Fingerprint",
+          "app": "App",
+          "keypad": "Keypad",
+          "temporary_password": "Temporary password"
+        }
+      },
+      "last_lock_user": {
+        "name": "Last lock user"
+      },
+      "last_unlock": {
+        "name": "Last unlock"
       },
       "stream_url": {
         "name": "Stream URL"
@@ -160,10 +220,12 @@
         "description": "Adjust how often the bridge polls the eufy cloud for device state.",
         "data": {
           "poll_interval_minutes": "Cloud poll interval (minutes)",
-          "soc_refresh_seconds": "Solarbank SOC-limit refresh (seconds)"
+          "soc_refresh_seconds": "Solarbank SOC-limit refresh (seconds)",
+          "live_output_resolution": "Live video output resolution"
         },
         "data_description": {
-          "soc_refresh_seconds": "How often HA re-reads a Solarbank's discharge/charge limits from the cloud, so an app-side change reflects on the sliders. Only applies if you have a Solarbank."
+          "soc_refresh_seconds": "How often HA re-reads a Solarbank's discharge/charge limits from the cloud, so an app-side change reflects on the sliders. Only applies if you have a Solarbank.",
+          "live_output_resolution": "Use Full HD on media routes that advertise it. Other cameras keep their default output. This does not change recording quality or the eufy app setting."
         }
       }
     }
@@ -199,6 +261,14 @@
             "description": "{camera} runs on battery, and \"Preload camera stream\" is on for it. Home Assistant then keeps its stream running permanently and reconnects whenever it ends, which wakes the camera over and over and drains its battery.\n\nSubmit to turn preloading off for this camera. Live view still works; it just starts when you open it."
           }
         }
+      }
+    }
+  },
+  "selector": {
+    "live_output_resolution": {
+      "options": {
+        "default": "Default output",
+        "1080p": "Full HD (1080p)"
       }
     }
   }
