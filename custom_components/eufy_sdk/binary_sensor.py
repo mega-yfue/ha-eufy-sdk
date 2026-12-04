@@ -20,6 +20,7 @@ from .entity import (
     EufySdkDeviceEntity,
     EufySdkPropertyEntity,
     classify,
+    device_online,
     has_capability,
     solix_device_info,
 )
@@ -324,11 +325,15 @@ class EufyPackageBinarySensor(EufySdkDeviceEntity, BinarySensorEntity, RestoreEn
 
 class EufyOnlineBinarySensor(EufySdkDeviceEntity, BinarySensorEntity):
     """
-    Whether the device is online, from the cloud's `deviceStatus` (device-list poll).
+    Whether the device is online, from the device's own liveness facts.
 
     The eufy app shows such a device as offline, e.g. a battery camera that lost its
     radio link to the HomeBase. This sensor stays available while the device is
     offline, since that is the state it exists to show.
+
+    It reflects `device_online()` — the same precedence the device's other entities
+    use for availability — not the cloud's ambiguous `deviceStatus` (param 1131)
+    alone, which could read offline while the camera was plainly streaming (#213).
     """
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
@@ -343,9 +348,8 @@ class EufyOnlineBinarySensor(EufySdkDeviceEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """True while `deviceStatus` is True; None until the device reports it."""
-        status = self.device.get("state", {}).get("deviceStatus")
-        return None if status is None else bool(status)
+        """Online per `device_online()`; None until any liveness fact arrives."""
+        return device_online(self.device)
 
 
 class EufySolixConnectivitySensor(

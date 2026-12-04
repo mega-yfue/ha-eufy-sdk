@@ -282,6 +282,15 @@ class OnlineSensorTests(unittest.TestCase):
         sensor = EufyOnlineBinarySensor(coordinator(device_status=None), SN)
         self.assertIsNone(sensor.is_on)
 
+    def test_reachable_overrides_false_devicestatus(self):
+        # #213: a standalone camera with p2pReachable True but deviceStatus False and a
+        # stale lastSeenMs. Its other entities are available, so the Online/Connectivity
+        # sensor must agree (on), not echo the ambiguous param 1131 (off).
+        c = coordinator(device_status=False)
+        c.data[SN]["p2pReachable"] = True
+        c.data[SN]["lastSeenMs"] = 1
+        self.assertTrue(EufyOnlineBinarySensor(c, SN).is_on)
+
     def test_unique_id(self):
         self.assertEqual(
             EufyOnlineBinarySensor(coordinator(), SN).unique_id, f"{SN}_online"

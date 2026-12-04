@@ -313,6 +313,30 @@ def device_offline(record: dict | None, now_ms: float | None = None) -> bool:
     return False
 
 
+def device_online(record: dict | None, now_ms: float | None = None) -> bool | None:
+    """
+    Tri-state liveness for the Connectivity sensor.
+
+    `True` online, `False` offline, `None` when the bridge has forwarded no
+    liveness fact of any kind yet. This mirrors `device_offline()`'s precedence
+    (explicit availability → live transport → staleness → legacy flag) rather
+    than reading the ambiguous cloud `deviceStatus` (param 1131) directly: a
+    device can stream / be `p2pReachable` while `deviceStatus` is False, so the
+    raw flag disagreed with the device's own entities (ha-eufy-sdk #213).
+    """
+    rec = record or {}
+    state = rec.get("state") or {}
+    if (
+        rec.get("availability") is None
+        and not rec.get("streaming")
+        and not rec.get("p2pReachable")
+        and rec.get("lastSeenMs") is None
+        and state.get("deviceStatus") is None
+    ):
+        return None
+    return not device_offline(rec, now_ms)
+
+
 def label_for(prop: str) -> str:
     """Turn a camelCase name into a human label ('statusLed' -> 'Status Led')."""
     spaced = re.sub(r"(?<!^)(?=[A-Z])", " ", prop)
