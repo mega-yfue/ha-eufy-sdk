@@ -35,6 +35,12 @@
       },
       "open_lid": {
         "name": "Klep openen"
+      },
+      "take_screenshot": {
+        "name": "Screenshot maken"
+      },
+      "take_screenshot_view": {
+        "name": "Screenshot maken (View {view})"
       }
     },
     "event": {
@@ -48,6 +54,12 @@
     "image": {
       "last_event": {
         "name": "Laatste gebeurtenis"
+      },
+      "last_screen": {
+        "name": "Laatste beeld"
+      },
+      "last_screen_view": {
+        "name": "Laatste beeld (View {view})"
       }
     },
     "select": {
@@ -60,7 +72,8 @@
           "default": "Standaard",
           "auto": "Automatisch",
           "stored": "Opgeslagen",
-          "live": "Live"
+          "live": "Live",
+          "screen": "Laatste beeld (laatst bekeken beeld)"
         }
       }
     },
