@@ -28,6 +28,23 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+# Models whose eufy-sdk registry entry leaves out a capability the device really has.
+# T8530 (Video Smart Lock with a doorbell button): the button sends `doorbellPress`
+# pushes, but eufy-sdk 0.6.0 describes it as codec "lock" with no "doorbell"
+# capability, so no Ringing sensor, Doorbell event entity or ringing device trigger
+# was created for it. Added here until the SDK registry carries the capability.
+MISSING_CAPABILITIES: dict[str, tuple[str, ...]] = {"T8530": ("doorbell",)}
+
+
+def add_missing_capabilities(device: dict[str, Any]) -> dict[str, Any]:
+    """Append any capability the SDK omits for this device's model, in place."""
+    extra = MISSING_CAPABILITIES.get(device.get("model") or "")
+    if extra:
+        caps = list(device.get("capabilities") or [])
+        caps.extend(cap for cap in extra if cap not in caps)
+        device["capabilities"] = caps
+    return device
+
 
 class EufySdkApiClientError(HomeAssistantError):
     """
@@ -259,6 +276,8 @@ class EufySdkApiClient:
         """Every device the bridge exposes (sn/name/model/codec/capabilities/state)."""
         generation = self._metadata_generation
         devices = (await self.rpc("devices.list"))["devices"]
+        for device in devices:
+            add_missing_capabilities(device)
         present = {device["sn"] for device in devices}
         self._invalid_metadata_devices.intersection_update(present)
         for sn in self._property_cache.keys() - present:
