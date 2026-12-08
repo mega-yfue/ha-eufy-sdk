@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from typing import TYPE_CHECKING
 
 from homeassistant.components.event import (
@@ -10,6 +11,7 @@ from homeassistant.components.event import (
     EventEntity,
 )
 from homeassistant.core import callback
+from homeassistant.util import dt as dt_util
 
 from .const import EVENT_TYPE
 from .entity import EufySdkDeviceEntity, has_capability
@@ -17,6 +19,7 @@ from .pushmap import (
     DETECTION_CAPABILITIES,
     DETECTION_EVENTS,
     DOORBELL_EVENT,
+    LOCK_EVENT,
     LOCK_LOCKED,
     LOCK_UNLOCKED,
     decode_lock_event,
@@ -110,6 +113,26 @@ class EufySdkDetectionEvent(_EufySdkBusEvent):
         return DETECTION_EVENTS.get(bus_event) if bus_event else None
 
 
+_EPOCH_MILLISECONDS_THRESHOLD = 1_000_000_000_000
+
+
+def _lock_event_second(data: dict) -> int | None:
+    """Return the device's event time at the precision shared by both feeds."""
+    value = data.get("event_time", data.get("eventTime"))
+    if type(value) is int and value > 0:
+        return value // 1000 if value >= _EPOCH_MILLISECONDS_THRESHOLD else value
+
+    timestamp = data.get("occurredAt")
+    if isinstance(timestamp, str):
+        try:
+            occurred_at = dt_util.parse_datetime(timestamp)
+        except ValueError:
+            return None
+        if occurred_at and occurred_at.tzinfo is not None:
+            return int(occurred_at.timestamp())
+    return None
+
+
 class EufySdkLockEvent(_EufySdkBusEvent):
     """Each lock/unlock as an event, with how (`method`) and who (`user`) did it."""
 
@@ -121,18 +144,30 @@ class EufySdkLockEvent(_EufySdkBusEvent):
         super().__init__(coordinator, sn)
         self._attr_unique_id = f"{sn}_lock_event"
         self._attr_event_types = [LOCK_LOCKED, LOCK_UNLOCKED]
+        self._unmatched: deque[tuple[int, int, bool]] = deque(maxlen=64)
 
     @callback
     def _handle_event(self, event: Event) -> None:
-        """Fire on this lock's `lockState` push with its method and user."""
+        """Record discrete MQTT notifications alongside existing lock pushes."""
         data = event.data
         if data.get("deviceSn") != self._sn:
             return
-        decoded = decode_lock_event(data)
+        mqtt = data.get("event") == "lockActivity" and data.get("source") == "mqtt"
+        decoded = decode_lock_event({**data, "event": LOCK_EVENT} if mqtt else data)
         if decoded is None:
             return
         event_type, method, user = decoded
         code = data.get("eventType", data.get("event_type"))
+        second = _lock_event_second(data)
+        if type(code) is int and second is not None:
+            # Pair matching reports one to one. Actions from the same feed may
+            # share a timestamp and must still produce separate events.
+            counterpart = (code, second, not mqtt)
+            if counterpart in self._unmatched:
+                self._unmatched.remove(counterpart)
+                return
+            self._unmatched.append((code, second, mqtt))
+
         self._trigger_event(event_type, {"method": method, "user": user, "code": code})
         self.async_write_ha_state()
 

@@ -57,6 +57,35 @@ class LockEventTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(attrs["event_type"], "locked")
         self.assertIsNone(attrs["method"])
 
+    def test_a_c220_mqtt_notification_fires_the_existing_entity(self):
+        unique_id = self.lock.unique_id
+        self.lock._handle_event(
+            _push(event="lockActivity", source="mqtt", eventType=257, locked=False)
+        )
+        self.assertEqual(self.lock.unique_id, unique_id)
+        self.assertEqual(self.lock.state_attributes["event_type"], "unlocked")
+        self.assertEqual(self.lock.state_attributes["method"], "manual")
+        self.lock.async_write_ha_state.assert_called_once_with()
+
+    def test_two_feeds_are_paired_without_discarding_repeated_actions(self):
+        mqtt = _push(
+            event="lockActivity",
+            source="mqtt",
+            eventType=257,
+            occurredAt="2026-01-01T00:00:00.000Z",
+        )
+        push = _push(eventType=257, event_time=1767225600000)
+        for report in (mqtt, mqtt, push, push, push, mqtt):
+            self.lock._handle_event(report)
+        self.assertEqual(self.lock.async_write_ha_state.call_count, 3)
+
+    def test_reports_without_a_shared_timestamp_remain_separate(self):
+        self.lock._handle_event(_push(eventType=257))
+        self.lock._handle_event(
+            _push(event="lockActivity", source="mqtt", eventType=257)
+        )
+        self.assertEqual(self.lock.async_write_ha_state.call_count, 2)
+
     def test_other_devices_and_events_are_ignored(self):
         self.lock._handle_event(_push(deviceSn=CAMERA, eventType=260, locked=False))
         self.lock._handle_event(
