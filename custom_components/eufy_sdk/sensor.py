@@ -517,7 +517,9 @@ class EufySdkPropertySensor(EufySdkPropertyEntity, SensorEntity):
         if spec.get("unit"):
             self._attr_native_unit_of_measurement = spec["unit"]
         kind = spec.get("kind")
-        if kind == "percent":
+        if kind == "measurement":
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        elif kind == "percent":
             self._attr_state_class = SensorStateClass.MEASUREMENT
             if "battery" in self._prop.lower():
                 self._attr_device_class = SensorDeviceClass.BATTERY
