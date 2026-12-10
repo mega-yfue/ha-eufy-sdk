@@ -480,7 +480,9 @@ class EufySdkApiClient:
         e.g. smart_light `setColor({red,green,blue})` / `setEffect(id)` — controls that
         `set_property` can't reach because they take structured arguments.
         """
-        reply = await self.rpc("device.action", sn=sn, action=action, args=list(args))
+        reply = await self.rpc(
+            "device.action", timeout=45, sn=sn, action=action, args=list(args)
+        )
         return reply.get("result")
 
     async def preset_slots(self, sn: str) -> list[dict[str, Any]]:
@@ -497,8 +499,8 @@ class EufySdkApiClient:
         return reply.get("result") or []
 
     async def set_property(self, sn: str, name: str, value: Any) -> None:
-        """Write a device property."""
-        await self.rpc("device.set", sn=sn, name=name, value=value)
+        """Write a device property. Outwaits the bridge's 30 s station deadline."""
+        await self.rpc("device.set", timeout=45, sn=sn, name=name, value=value)
 
     async def reboot(self, sn: str) -> None:
         """Reboot a HomeBase (hub-only; it drops offline for a minute or two)."""
