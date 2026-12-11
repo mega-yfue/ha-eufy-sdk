@@ -148,6 +148,37 @@ class LivenessFactTests(unittest.TestCase):
         }
         self.assertFalse(device_offline(rec_fresh, now_ms=self.NOW))
 
+    def test_a_disabled_camera_is_not_offline_from_staleness(self):
+        # #231: a camera switched off via the Enabled switch stops reporting, so
+        # lastSeenMs freezes well past the window. It must stay available, or the
+        # Enabled switch that turns it back on goes unavailable too -- a dead end.
+        rec = {
+            "codec": "camera",
+            "power": "wired",
+            "lastSeenMs": self.NOW - 11 * 60 * 60 * 1000,
+            "state": {"enabled": False},
+        }
+        self.assertFalse(device_offline(rec, now_ms=self.NOW))
+        # An explicit vendor "unavailable" still wins over the enabled shortcut.
+        self.assertTrue(
+            device_offline(
+                {"availability": "unavailable", "state": {"enabled": False}},
+                now_ms=self.NOW,
+            )
+        )
+        # An enabled (or enabled-unknown) camera still goes stale as before.
+        self.assertTrue(
+            device_offline(
+                {
+                    "codec": "camera",
+                    "power": "wired",
+                    "lastSeenMs": self.NOW - 60 * 60 * 1000,
+                    "state": {"enabled": True},
+                },
+                now_ms=self.NOW,
+            )
+        )
+
     def test_a_sensor_is_never_offline_from_staleness(self):
         # Silent by design — days without a report is healthy.
         rec = {"codec": "sensor", "lastSeenMs": self.NOW - 3 * 24 * 60 * 60 * 1000}
