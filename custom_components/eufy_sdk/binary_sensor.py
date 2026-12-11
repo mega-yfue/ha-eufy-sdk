@@ -111,13 +111,17 @@ async def async_setup_entry(
         for sn, dev in coordinator.data.items()
         if "doorbell" in dev.get("capabilities", [])
     )
-    # An "Online" sensor per device that reports the cloud's `deviceStatus` (battery
-    # cameras, HomeBase-attached devices). The device's other entities go unavailable
-    # while it is offline; this one stays available so the offline state is visible.
+    # An "Online" sensor per camera, plus any other device that reports the cloud's
+    # `deviceStatus`. The device's other entities go unavailable while it is offline;
+    # this one stays available so the offline state is visible. It reads the
+    # camera's liveness facts (see `device_online`), so it no longer needs
+    # `deviceStatus` — which eufy-sdk 0.6.0 stopped publishing for cameras that
+    # report param 1131 (it now backs `enabled`), dropping the sensor (#217, #222).
     entities.extend(
         EufyOnlineBinarySensor(coordinator, sn)
         for sn, dev in coordinator.data.items()
-        if dev.get("state", {}).get("deviceStatus") is not None
+        if dev.get("codec") == "camera"
+        or dev.get("state", {}).get("deviceStatus") is not None
     )
     # Anker Solix (separate account): a Wi-Fi connectivity sensor per device (polled).
     solix = getattr(coordinator, "solix_devices", {}) or {}
