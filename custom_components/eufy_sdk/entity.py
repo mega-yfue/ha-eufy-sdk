@@ -293,10 +293,17 @@ def device_offline(record: dict | None, now_ms: float | None = None) -> bool:
     if availability in ("unavailable", "available"):
         return availability == "unavailable"
 
-    # A live feed, or a standalone device's live P2P transport, proves reachability
-    # right now — even while the device sends only keepalives and `lastSeenMs` stays
-    # put (ha-eufy-sdk #121).
-    if rec.get("streaming") or rec.get("p2pReachable"):
+    # A live feed or standalone live P2P transport proves reachability now, even
+    # while the device sends only keepalives and `lastSeenMs` stays put (#121). A
+    # camera switched off via its Enabled toggle (`enabled: false`) is silent by
+    # design too: `lastSeenMs` freezes, and staleness would then mark every entity
+    # unavailable -- including the Enabled switch that re-enables it, a dead end
+    # (#231). Both stay available; an explicit `availability` still wins above.
+    if (
+        rec.get("streaming")
+        or rec.get("p2pReachable")
+        or rec.get("state", {}).get("enabled") is False
+    ):
         return False
 
     last_seen = rec.get("lastSeenMs")
