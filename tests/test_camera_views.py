@@ -151,6 +151,135 @@ class CameraViewTests(unittest.IsolatedAsyncioTestCase):
                     ],
                 )
 
+    async def test_a_battery_camera_uses_the_rtsp_restream_when_restream_audio_is_true(
+        self,
+    ) -> None:
+        views = deepcopy(VIEWS)
+        for view in views:
+            view["restreamAudio"] = True
+        cameras, _ = await setup_camera(
+            power="battery", restreamAudio=True, views=views
+        )
+        self.assertEqual(
+            [await cam.stream_source() for cam in cameras],
+            [f"rtsp://bridge:8554/{SN}", f"rtsp://bridge:8554/{SN}_view_1"],
+        )
+
+    async def test_a_battery_camera_keeps_the_http_feed_without_restream_audio(
+        self,
+    ) -> None:
+        for value in (False, None):
+            with self.subTest(value=value):
+                views = deepcopy(VIEWS)
+                extra: dict[str, object] = {"views": views}
+                if value is not None:
+                    extra["restreamAudio"] = value
+                    for view in views:
+                        view["restreamAudio"] = value
+                cameras, _ = await setup_camera(power="battery", **extra)
+                self.assertEqual(
+                    [await cam.stream_source() for cam in cameras],
+                    [
+                        f"http://bridge:3000/stream/{SN}",
+                        f"http://bridge:3000/stream/{SN}?view=1",
+                    ],
+                )
+
+    async def test_a_secondary_view_follows_its_own_restream_audio_field(self) -> None:
+        views = deepcopy(VIEWS)
+        views[0]["restreamAudio"] = False
+        views[1]["restreamAudio"] = True
+        cameras, _ = await setup_camera(
+            power="battery", restreamAudio=True, views=views
+        )
+        self.assertEqual(
+            [await cam.stream_source() for cam in cameras],
+            [
+                f"http://bridge:3000/stream/{SN}",
+                f"rtsp://bridge:8554/{SN}_view_1",
+            ],
+        )
+
+    async def test_a_battery_camera_with_no_view_list_uses_the_device_field(
+        self,
+    ) -> None:
+        cameras, _ = await setup_camera(power="battery", restreamAudio=True, views=None)
+        self.assertEqual(len(cameras), 1)
+        self.assertEqual(await cameras[0].stream_source(), f"rtsp://bridge:8554/{SN}")
+
+    async def test_view_zero_uses_the_device_field_when_its_view_omits_it(self) -> None:
+        cameras, _ = await setup_camera(power="battery", restreamAudio=True)
+        self.assertEqual(
+            [await cam.stream_source() for cam in cameras],
+            [
+                f"rtsp://bridge:8554/{SN}",
+                f"http://bridge:3000/stream/{SN}?view=1",
+            ],
+        )
+
+    async def test_a_mains_camera_stays_on_rtsp_whatever_restream_audio_says(
+        self,
+    ) -> None:
+        for value in (True, False, None):
+            with self.subTest(value=value):
+                views = deepcopy(VIEWS)
+                extra: dict[str, object] = {"views": views, "power": "wired"}
+                if value is not None:
+                    extra["restreamAudio"] = value
+                    for view in views:
+                        view["restreamAudio"] = value
+                cameras, _ = await setup_camera(**extra)
+                self.assertEqual(
+                    [await cam.stream_source() for cam in cameras],
+                    [f"rtsp://bridge:8554/{SN}", f"rtsp://bridge:8554/{SN}_view_1"],
+                )
+
+    async def test_a_battery_view_reads_its_own_bridge_feed(self) -> None:
+        cameras, _ = await setup_camera(power="battery")
+        self.assertEqual(
+            [await cam.stream_source() for cam in cameras],
+            [
+                f"http://bridge:3000/stream/{SN}",
+                f"http://bridge:3000/stream/{SN}?view=1",
+            ],
+        )
+
+    async def test_a_battery_camera_reads_the_selected_full_hd_feed(self) -> None:
+        views = deepcopy(VIEWS)
+        for view in views:
+            query = "&" if "?" in view["stream"] else "?"
+            view["outputs"] = [
+                {
+                    "outputResolution": "1080p",
+                    "id": view["id"] + "_output_1080p",
+                    "stream": view["stream"] + query + "outputResolution=1080p",
+                    "snapshot": view["snapshot"] + query + "outputResolution=1080p",
+                }
+            ]
+        cameras, _ = await setup_camera(
+            options={"live_output_resolution": "1080p"}, views=views, power="battery"
+        )
+        self.assertEqual(
+            [await cam.stream_source() for cam in cameras],
+            [
+                f"http://bridge:3000/stream/{SN}?outputResolution=1080p",
+                f"http://bridge:3000/stream/{SN}?view=1&outputResolution=1080p",
+            ],
+        )
+
+    async def test_a_battery_view_without_a_stream_path_keeps_its_view(self) -> None:
+        views = deepcopy(VIEWS)
+        for view in views:
+            del view["stream"]
+        cameras, _ = await setup_camera(views=views, power="battery")
+        self.assertEqual(
+            [await cam.stream_source() for cam in cameras],
+            [
+                f"http://bridge:3000/stream/{SN}",
+                f"http://bridge:3000/stream/{SN}?view=1",
+            ],
+        )
+
     async def test_legacy_and_single_view_bridges_keep_one_primary_camera(self) -> None:
         for views in (None, [VIEWS[0]]):
             with self.subTest(views=views):
