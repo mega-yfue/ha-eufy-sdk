@@ -327,14 +327,41 @@ class OnlineSensorTests(unittest.TestCase):
             EufyOnlineBinarySensor(coordinator(), SN).unique_id, f"{SN}_online"
         )
 
-    def test_created_only_for_devices_reporting_status(self):
+    @staticmethod
+    def _online_sns(coord: Mock) -> list[str]:
         entry = Mock()
-        entry.runtime_data.coordinator = coordinator(device_status=True)
+        entry.runtime_data.coordinator = coord
         entry.runtime_data.properties = {}
         added: list = []
         asyncio.run(async_setup_entry(Mock(), entry, added.extend))
-        online = [e for e in added if isinstance(e, EufyOnlineBinarySensor)]
-        self.assertEqual([e._sn for e in online], [SN])
+        return [e._sn for e in added if isinstance(e, EufyOnlineBinarySensor)]
+
+    def test_created_for_every_camera(self):
+        # eufy-sdk 0.6.0 reads param 1131 into `enabled`, so a camera no longer
+        # publishes `deviceStatus` (#217, #222). The sensor reads liveness facts, so
+        # every camera gets one, with or without the legacy flag.
+        self.assertEqual(
+            self._online_sns(coordinator(with_status=False)), [SN, INDOOR_SN]
+        )
+        self.assertEqual(
+            self._online_sns(coordinator(device_status=True)), [SN, INDOOR_SN]
+        )
+
+    def test_non_camera_created_only_when_reporting_status(self):
+        coord = coordinator(with_status=False)
+        coord.data["T8910P0000000001"] = {
+            "sn": "T8910P0000000001",
+            "codec": "sensor",
+            "capabilities": ["motion"],
+            "state": {"deviceStatus": True},
+        }
+        coord.data["T8900P0000000001"] = {
+            "sn": "T8900P0000000001",
+            "codec": "sensor",
+            "capabilities": ["contact"],
+            "state": {"contact": False},
+        }
+        self.assertEqual(self._online_sns(coord), [SN, INDOOR_SN, "T8910P0000000001"])
 
 
 if __name__ == "__main__":
