@@ -9,7 +9,7 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfInformation
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
@@ -48,6 +48,12 @@ if TYPE_CHECKING:
 
     from .coordinator import EufySdkDataUpdateCoordinator
     from .data import EufySdkConfigEntry
+
+# The unit a storage size is shown in by default, keeping its decimal or binary base.
+_DATA_SIZE_DISPLAY_UNIT = {
+    UnitOfInformation.MEGABYTES: UnitOfInformation.GIGABYTES,
+    UnitOfInformation.MEBIBYTES: UnitOfInformation.GIBIBYTES,
+}
 
 # Nominal usable capacity of the Anker Solix Solarbank 4 E5000 Pro (AE103) — the "E5000"
 # in the name. Used to derive the time-to-full / time-to-empty countdown from SOC + W.
@@ -529,6 +535,12 @@ class EufySdkPropertySensor(EufySdkPropertyEntity, SensorEntity):
         elif kind == "celsius":
             self._attr_device_class = SensorDeviceClass.TEMPERATURE
             self._attr_state_class = SensorStateClass.MEASUREMENT
+        elif kind == "megabytes":
+            self._attr_device_class = SensorDeviceClass.DATA_SIZE
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+            self._attr_suggested_unit_of_measurement = _DATA_SIZE_DISPLAY_UNIT.get(
+                spec.get("unit")
+            )
 
     @property
     def native_value(self) -> Any:
