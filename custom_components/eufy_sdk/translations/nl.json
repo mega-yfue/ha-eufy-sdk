@@ -143,7 +143,8 @@
     "error": {
       "cannot_connect": "Kon de bridge niet bereiken op dat host-adres/die poort.",
       "invalid_2fa": "Die verificatiecode werd niet geaccepteerd.",
-      "invalid_captcha": "Die captcha werd niet geaccepteerd."
+      "invalid_captcha": "Die captcha werd niet geaccepteerd.",
+      "login_refused": "eufy weigerde de aanmelding: {reason}. Vraagt eufy om te wachten, wacht dan zo lang voordat je het opnieuw probeert; elke poging tijdens de wachttijd verlengt die."
     },
     "abort": {
       "already_configured": "Deze bridge is al geconfigureerd.",

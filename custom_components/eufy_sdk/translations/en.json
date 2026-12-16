@@ -204,7 +204,8 @@
     "error": {
       "cannot_connect": "Could not reach the bridge at that host/port.",
       "invalid_2fa": "That verification code was not accepted.",
-      "invalid_captcha": "That captcha was not accepted."
+      "invalid_captcha": "That captcha was not accepted.",
+      "login_refused": "eufy refused the login: {reason}. If it asks you to wait, wait that long before trying again; every attempt during a cooldown extends it."
     },
     "abort": {
       "already_configured": "This bridge is already configured.",

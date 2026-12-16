@@ -204,7 +204,8 @@
     "error": {
       "cannot_connect": "Nie można połączyć się z mostkiem pod tym hostem/portem.",
       "invalid_2fa": "Kod weryfikacyjny nie został zaakceptowany.",
-      "invalid_captcha": "Captcha nie została zaakceptowana."
+      "invalid_captcha": "Captcha nie została zaakceptowana.",
+      "login_refused": "eufy odrzucił logowanie: {reason}. Jeśli prosi o odczekanie, odczekaj tyle przed kolejną próbą; każda próba w tym czasie wydłuża blokadę."
     },
     "abort": {
       "already_configured": "Ten mostek jest już skonfigurowany.",
