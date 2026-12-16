@@ -143,7 +143,8 @@
     "error": {
       "cannot_connect": "Impossibile raggiungere il bridge su questo host e porta.",
       "invalid_2fa": "Codice di verifica non accettato.",
-      "invalid_captcha": "Captcha non accettato."
+      "invalid_captcha": "Captcha non accettato.",
+      "login_refused": "eufy ha rifiutato l'accesso: {reason}. Se chiede di attendere, aspetta quel tempo prima di riprovare; ogni tentativo durante l'attesa la prolunga."
     },
     "abort": {
       "already_configured": "Questo bridge è già configurato.",
