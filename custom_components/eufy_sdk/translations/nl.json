@@ -30,6 +30,9 @@
       "pan_right": {
         "name": "Draaien naar rechts"
       },
+      "ptz_calibrate": {
+        "name": "Draaien en kantelen kalibreren"
+      },
       "preset_goto": {
         "name": "Ga naar voorinstelling"
       },

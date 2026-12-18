@@ -33,6 +33,14 @@ _PTZ_STEPS: dict[str, dict[str, Any]] = {
     "right": {"key": "pan_right", "icon": "mdi:arrow-right"},
 }
 
+# Recalibrate the pan and tilt motors: the camera sweeps its range and returns. Offered
+# where the bridge reports `canCalibrate`, as not every pan-tilt camera takes the frame.
+_PTZ_CALIBRATE: dict[str, Any] = {
+    "key": "ptz_calibrate",
+    "icon": "mdi:crosshairs-gps",
+    "category": EntityCategory.CONFIG,
+}
+
 
 async def async_setup_entry(
     hass: HomeAssistant,  # noqa: ARG001
@@ -73,6 +81,10 @@ async def async_setup_entry(
             for action, meta in _PTZ_STEPS.items()
         )
         entities.append(EufySdkGotoPresetButton(coordinator, sn))
+        if dev.get("canCalibrate"):
+            entities.append(
+                EufySdkPtzButton(coordinator, sn, "calibrate", _PTZ_CALIBRATE)
+            )
     # Open the lid of a standalone SmartDrop, gated on the `smart_drop` capability the
     # bridge reports. A SmartDrop paired to a HomeBase S1 Pro does not carry it: that
     # hub refuses the open command, so the button would only ever fail there.
