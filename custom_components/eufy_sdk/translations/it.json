@@ -30,6 +30,9 @@
       "pan_right": {
         "name": "Ruota a destra"
       },
+      "ptz_calibrate": {
+        "name": "Calibra rotazione e inclinazione"
+      },
       "preset_goto": {
         "name": "Vai al preset"
       },

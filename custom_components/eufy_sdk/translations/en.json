@@ -30,6 +30,9 @@
       "pan_right": {
         "name": "Pan right"
       },
+      "ptz_calibrate": {
+        "name": "Calibrate pan and tilt"
+      },
       "preset_goto": {
         "name": "Go to preset"
       },

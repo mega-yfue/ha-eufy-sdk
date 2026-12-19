@@ -30,6 +30,9 @@
       "pan_right": {
         "name": "Obróć w prawo"
       },
+      "ptz_calibrate": {
+        "name": "Kalibruj obrót i pochylenie"
+      },
       "preset_goto": {
         "name": "Przejdź do zapisanej pozycji"
       },
