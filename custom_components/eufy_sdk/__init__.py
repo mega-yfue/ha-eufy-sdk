@@ -37,6 +37,7 @@ from .const import (
 )
 from .coordinator import EufySdkDataUpdateCoordinator
 from .data import EufySdkData
+from .image_vault import apply_image_vault
 from .property_sync import apply_property_changed_event
 
 if TYPE_CHECKING:
@@ -170,6 +171,20 @@ def _apply_property_changed(
     )
 
 
+def _apply_image_vault_event(hass: HomeAssistant, evt: dict) -> None:
+    """
+    Apply the bridge's v8 image decode status.
+
+    `hello` carries it on every connect (absent when there is none), `imageVault`
+    whenever it changes.
+    """
+    event = evt.get("event")
+    if event == "hello":
+        apply_image_vault(hass, evt.get("imageVault"))
+    elif event == "imageVault":
+        apply_image_vault(hass, evt.get("state"))
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: EufySdkConfigEntry) -> bool:
     """Set up eufy_sdk from a config entry."""
     poll_min = entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL_MIN)
@@ -232,6 +247,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EufySdkConfigEntry) -> b
             on_alarm(evt)
         elif event == "ready":
             _refresh_now()
+        _apply_image_vault_event(hass, evt)
 
     client = EufySdkApiClient(
         host=entry.data[CONF_HOST],
@@ -308,6 +324,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: EufySdkConfigEntry) -> 
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         await entry.runtime_data.client.close()
+        apply_image_vault(hass, None)
     return unloaded
 
 
