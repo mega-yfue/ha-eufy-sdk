@@ -397,6 +397,38 @@ def classify(spec: dict[str, Any]) -> str | None:
     return None
 
 
+# The platforms a property moves between when its `writable` flag flips: a setting
+# the device's connection can't write becomes a sensor, and becomes a control again
+# once it can. Each property entity's unique_id is `{sn}_{name}` on every platform.
+_PROPERTY_PLATFORM_SWAPS: dict[str, tuple[str, ...]] = {
+    "sensor": ("select", "number"),
+    "binary_sensor": ("switch",),
+    "select": ("sensor",),
+    "number": ("sensor",),
+    "switch": ("binary_sensor",),
+}
+
+
+@callback
+def remove_moved_property_entities(
+    hass: HomeAssistant, sn: str, specs: Iterable[dict[str, Any]]
+) -> None:
+    """
+    Drop the registry row a property left on the platform it no longer uses.
+
+    A property's platform follows its spec (see `classify`). When that changes, the
+    new entity is created under the same unique_id on the new platform, and the old
+    platform's row lingers as an unavailable entity with nothing behind it.
+    """
+    registry = er.async_get(hass)
+    for spec in specs:
+        uid = f"{sn}_{spec['name']}"
+        for platform in _PROPERTY_PLATFORM_SWAPS.get(classify(spec) or "", ()):
+            entity_id = registry.async_get_entity_id(platform, DOMAIN, uid)
+            if entity_id:
+                registry.async_remove(entity_id)
+
+
 class EufySdkPropertyEntity(EufySdkDeviceEntity):
     """An entity bound to one property, reading its live value from the `state` map."""
 
