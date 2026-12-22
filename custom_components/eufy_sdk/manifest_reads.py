@@ -101,7 +101,10 @@ def _decoded_type(read: dict) -> str | None:
         if all(isinstance(value, str) for value in values):
             return "string"
         return None
-    if read.get("kind") == "seconds":
+    # A bitfield's getter answers the decoded integer mask, while `type` can name
+    # the stored payload: since eufy-sdk 0.5.0 aiDetectType reads `type: "string"`
+    # (a bare mask or a JSON object) beside `kind: "bitfield"`.
+    if read.get("kind") in ("seconds", "bitfield"):
         return "number"
     return "number" if read.get("type") == "enum" else read.get("type")
 
