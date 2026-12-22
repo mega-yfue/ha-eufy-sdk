@@ -82,8 +82,8 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
         registry = Mock()
-        registry.async_get_entity_id.side_effect = lambda _p, _d, uid: (
-            "sensor.old_tank" if uid == f"{SN}_{TANK}" else None
+        registry.async_get_entity_id.side_effect = lambda platform, _d, uid: (
+            "sensor.old_tank" if (platform, uid) == ("sensor", f"{SN}_{TANK}") else None
         )
         added: list = []
         with patch.object(sensor.er, "async_get", return_value=registry):

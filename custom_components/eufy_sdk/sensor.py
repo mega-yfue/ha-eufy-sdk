@@ -31,6 +31,7 @@ from .entity import (
     ScheduleBoundaryMixin,
     classify,
     has_capability,
+    remove_moved_property_entities,
     remove_stale_solix_entities,
     solix_devices_with,
 )
@@ -377,6 +378,9 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [
         EufySdkInfoSensor(coordinator, sn) for sn in coordinator.data
     ]
+    # A property that changed platform leaves no row behind on the old one.
+    for sn, specs in entry.runtime_data.properties.items():
+        remove_moved_property_entities(hass, sn, specs)
     # A part left out of the robot's report gets no sensor; an earlier one is dropped.
     registry = er.async_get(hass)
     for sn in coordinator.data:
