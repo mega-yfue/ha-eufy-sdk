@@ -9,8 +9,9 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfInformation
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .bespoke import BITFIELD_SWITCHES
@@ -18,6 +19,7 @@ from .const import (
     CONF_GO2RTC_RTSP_PORT,
     CONF_HOST,
     DEFAULT_GO2RTC_RTSP_PORT,
+    DOMAIN,
     EVENT_TYPE,
     LOGGER,
     SOLIX_READING_EVENT,
@@ -29,6 +31,7 @@ from .entity import (
     ScheduleBoundaryMixin,
     classify,
     has_capability,
+    remove_moved_property_entities,
     remove_stale_solix_entities,
     solix_devices_with,
 )
@@ -48,6 +51,12 @@ if TYPE_CHECKING:
 
     from .coordinator import EufySdkDataUpdateCoordinator
     from .data import EufySdkConfigEntry
+
+# The unit a storage size is shown in by default, keeping its decimal or binary base.
+_DATA_SIZE_DISPLAY_UNIT = {
+    UnitOfInformation.MEGABYTES: UnitOfInformation.GIGABYTES,
+    UnitOfInformation.MEBIBYTES: UnitOfInformation.GIBIBYTES,
+}
 
 # Nominal usable capacity of the Anker Solix Solarbank 4 E5000 Pro (AE103) — the "E5000"
 # in the name. Used to derive the time-to-full / time-to-empty countdown from SOC + W.
@@ -323,6 +332,34 @@ SOLIX_MODE_LABELS: dict[int, str] = {
 }
 
 
+# A vacuum's hours per part, all decoded from its one consumables report. A part the
+# robot does not track is left out of it: it reads None while others have hours.
+VACUUM_CONSUMABLE_HOURS = frozenset(
+    {
+        "sideBrushHours",
+        "rollingBrushHours",
+        "filterHours",
+        "scraperHours",
+        "sensorHours",
+        "mopHours",
+        "dustBagHours",
+        "dirtyWaterTankHours",
+        "dirtyWaterFilterHours",
+        "robDirtyWaterBasinHours",
+        "staFilterTrayHours",
+    }
+)
+
+
+def untracked_consumable(state: dict, prop: str) -> bool:
+    """Return True for a vacuum part missing from a consumables report that arrived."""
+    return (
+        prop in VACUUM_CONSUMABLE_HOURS
+        and state.get(prop) is None
+        and any(state.get(p) is not None for p in VACUUM_CONSUMABLE_HOURS)
+    )
+
+
 def _is_sensor(spec: dict) -> bool:
     """Return True for classify()=="sensor", plus bitfields with no bespoke switches."""
     kind = classify(spec)
@@ -341,11 +378,28 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [
         EufySdkInfoSensor(coordinator, sn) for sn in coordinator.data
     ]
+    # A property that changed platform leaves no row behind on the old one.
+    for sn, specs in entry.runtime_data.properties.items():
+        remove_moved_property_entities(hass, sn, specs)
+    # A part left out of the robot's report gets no sensor; an earlier one is dropped.
+    registry = er.async_get(hass)
+    for sn in coordinator.data:
+        state = coordinator.data[sn].get("state", {})
+        for spec in entry.runtime_data.properties.get(sn, []):
+            if untracked_consumable(state, spec["name"]) and (
+                entity_id := registry.async_get_entity_id(
+                    "sensor", DOMAIN, f"{sn}_{spec['name']}"
+                )
+            ):
+                registry.async_remove(entity_id)
     entities.extend(
         EufySdkPropertySensor(coordinator, sn, spec)
         for sn in coordinator.data
         for spec in entry.runtime_data.properties.get(sn, [])
         if _is_sensor(spec)
+        and not untracked_consumable(
+            coordinator.data[sn].get("state", {}), spec["name"]
+        )
         # A smart_light's effect internals are represented by the light's effect picker.
         and not (
             spec["name"] in LIGHT_HIDDEN_PROPS
@@ -517,7 +571,9 @@ class EufySdkPropertySensor(EufySdkPropertyEntity, SensorEntity):
         if spec.get("unit"):
             self._attr_native_unit_of_measurement = spec["unit"]
         kind = spec.get("kind")
-        if kind == "percent":
+        if kind == "measurement":
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        elif kind == "percent":
             self._attr_state_class = SensorStateClass.MEASUREMENT
             if "battery" in self._prop.lower():
                 self._attr_device_class = SensorDeviceClass.BATTERY
@@ -527,6 +583,12 @@ class EufySdkPropertySensor(EufySdkPropertyEntity, SensorEntity):
         elif kind == "celsius":
             self._attr_device_class = SensorDeviceClass.TEMPERATURE
             self._attr_state_class = SensorStateClass.MEASUREMENT
+        elif kind == "megabytes":
+            self._attr_device_class = SensorDeviceClass.DATA_SIZE
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+            self._attr_suggested_unit_of_measurement = _DATA_SIZE_DISPLAY_UNIT.get(
+                spec.get("unit")
+            )
 
     @property
     def native_value(self) -> Any:
@@ -538,6 +600,19 @@ class EufySdkPropertySensor(EufySdkPropertyEntity, SensorEntity):
         if enum:
             return enum.get(str(v), v) if isinstance(v, (int, str)) else None
         return v if isinstance(v, (int, float, str)) else None
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Remove a vacuum part the robot's report leaves out; otherwise write."""
+        if untracked_consumable(self.device.get("state", {}), self._prop):
+            LOGGER.debug("%s: %s is not in the robot's report", self._sn, self._prop)
+            registry = er.async_get(self.hass)
+            if self.registry_entry is not None:
+                registry.async_remove(self.entity_id)
+            else:
+                self.hass.async_create_task(self.async_remove())
+            return
+        super()._handle_coordinator_update()
 
 
 class EufySdkCurrentModeSensor(

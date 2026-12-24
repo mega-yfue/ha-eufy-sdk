@@ -30,6 +30,9 @@
       "pan_right": {
         "name": "Draaien naar rechts"
       },
+      "ptz_calibrate": {
+        "name": "Draaien en kantelen kalibreren"
+      },
       "preset_goto": {
         "name": "Ga naar voorinstelling"
       },
@@ -143,7 +146,8 @@
     "error": {
       "cannot_connect": "Kon de bridge niet bereiken op dat host-adres/die poort.",
       "invalid_2fa": "Die verificatiecode werd niet geaccepteerd.",
-      "invalid_captcha": "Die captcha werd niet geaccepteerd."
+      "invalid_captcha": "Die captcha werd niet geaccepteerd.",
+      "login_refused": "eufy weigerde de aanmelding: {reason}. Vraagt eufy om te wachten, wacht dan zo lang voordat je het opnieuw probeert; elke poging tijdens de wachttijd verlengt die."
     },
     "abort": {
       "already_configured": "Deze bridge is al geconfigureerd.",
@@ -185,6 +189,24 @@
       "package_delivered": "Pakket bezorgd",
       "package_taken": "Pakket meegenomen",
       "package_stranded": "Pakket ligt nog buiten"
+    }
+  },
+  "issues": {
+    "image_vault_no_password": {
+      "title": "eufy \"Last event\"-afbeeldingen hebben je vault-wachtwoord nodig",
+      "description": "Een HomeBase op je account slaat de \"Last event\"-afbeeldingen op met Local Advanced Encryption, waardoor de bridge ze niet kan tonen.\n\nVul je Local Advanced Encryption-wachtwoord uit de eufy-app in als `vault_password` in de configuratie van de bridge-add-on (of `EUFY_VAULT_PASSWORD` voor een losse bridge) en herstart de bridge."
+    },
+    "image_vault_wrong_password": {
+      "title": "Het eufy vault-wachtwoord klopt niet",
+      "description": "De bridge kon je \"Last event\"-afbeeldingen niet ontgrendelen met het opgegeven vault-wachtwoord. Controleer je Local Advanced Encryption-wachtwoord in de eufy-app, corrigeer `vault_password` (of `EUFY_VAULT_PASSWORD`) en herstart de bridge.\n\nElk verkeerd wachtwoord kost een van de beperkte pogingen bij eufy."
+    },
+    "image_vault_locked": {
+      "title": "eufy heeft pogingen met het vault-wachtwoord geblokkeerd",
+      "description": "eufy weigerde het vault-wachtwoord omdat er te veel pogingen zijn gedaan. Wacht voordat je het opnieuw probeert, controleer je Local Advanced Encryption-wachtwoord in de eufy-app, corrigeer daarna `vault_password` (of `EUFY_VAULT_PASSWORD`) en herstart de bridge."
+    },
+    "image_vault_failed": {
+      "title": "eufy \"Last event\"-afbeeldingen konden niet worden gedecodeerd",
+      "description": "De bridge kon je versleutelde \"Last event\"-afbeeldingen niet decoderen. Het bridge-log bevat een `v8 cover`-regel met de stap waar het stopte; voeg die toe als je dit meldt."
     }
   }
 }

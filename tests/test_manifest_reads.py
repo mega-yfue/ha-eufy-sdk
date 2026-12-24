@@ -330,7 +330,11 @@ class DecodedSecondsTests(unittest.IsolatedAsyncioTestCase):
                 client.rpc.reset_mock()
                 await entity.async_set_native_value(value)
                 client.rpc.assert_awaited_once_with(
-                    "device.set", sn=SN, name="snoozeTime", value=int(value)
+                    "device.set",
+                    timeout=45,
+                    sn=SN,
+                    name="snoozeTime",
+                    value=int(value),
                 )
                 self.assertIs(type(client.rpc.await_args.kwargs["value"]), int)
 

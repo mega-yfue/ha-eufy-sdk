@@ -119,3 +119,48 @@ class SetupEventTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ImageVaultEventTests(unittest.IsolatedAsyncioTestCase):
+    async def test_hello_and_image_vault_events_apply_the_status(self):
+        hass = Mock()
+        hass.bus.async_fire = Mock()
+        hass.config_entries.async_forward_entry_setups = AsyncMock()
+        entry = Mock()
+        entry.data = {CONF_HOST: "bridge", CONF_PORT: 3000}
+        entry.options = {}
+        entry.domain = "eufy_sdk"
+        entry.entry_id = "test-entry"
+        entry.add_update_listener = Mock(return_value=lambda: None)
+        entry.async_on_unload = Mock()
+        coordinator = Mock(data={})
+        coordinator.async_config_entry_first_refresh = AsyncMock()
+        client = Mock()
+        client.set_poll_ms = AsyncMock()
+        client.bridge_id = None
+        client.get_properties = AsyncMock(return_value=[])
+        callbacks = []
+
+        def make_client(**kwargs: Any) -> Mock:
+            callbacks.append(kwargs["on_event"])
+            return client
+
+        with (
+            patch.object(
+                integration, "EufySdkDataUpdateCoordinator", return_value=coordinator
+            ),
+            patch.object(integration, "EufySdkApiClient", side_effect=make_client),
+            patch.object(integration, "async_get_clientsession", return_value=Mock()),
+            patch.object(
+                integration, "async_get_loaded_integration", return_value=Mock()
+            ),
+            patch.object(integration, "apply_image_vault") as apply,
+        ):
+            await integration.async_setup_entry(hass, entry)
+            callbacks[0]({"event": "hello", "imageVault": "no-password"})
+            callbacks[0]({"event": "imageVault", "state": "ok"})
+            callbacks[0]({"event": "hello"})
+
+        self.assertEqual(
+            [c.args[1] for c in apply.call_args_list], ["no-password", "ok", None]
+        )

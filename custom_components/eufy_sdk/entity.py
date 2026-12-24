@@ -293,10 +293,17 @@ def device_offline(record: dict | None, now_ms: float | None = None) -> bool:
     if availability in ("unavailable", "available"):
         return availability == "unavailable"
 
-    # A live feed, or a standalone device's live P2P transport, proves reachability
-    # right now — even while the device sends only keepalives and `lastSeenMs` stays
-    # put (ha-eufy-sdk #121).
-    if rec.get("streaming") or rec.get("p2pReachable"):
+    # A live feed or standalone live P2P transport proves reachability now, even
+    # while the device sends only keepalives and `lastSeenMs` stays put (#121). A
+    # camera switched off via its Enabled toggle (`enabled: false`) is silent by
+    # design too: `lastSeenMs` freezes, and staleness would then mark every entity
+    # unavailable -- including the Enabled switch that re-enables it, a dead end
+    # (#231). Both stay available; an explicit `availability` still wins above.
+    if (
+        rec.get("streaming")
+        or rec.get("p2pReachable")
+        or rec.get("state", {}).get("enabled") is False
+    ):
         return False
 
     last_seen = rec.get("lastSeenMs")
@@ -388,6 +395,38 @@ def classify(spec: dict[str, Any]) -> str | None:
     if t in ("string", "enum"):
         return "sensor"
     return None
+
+
+# The platforms a property moves between when its `writable` flag flips: a setting
+# the device's connection can't write becomes a sensor, and becomes a control again
+# once it can. Each property entity's unique_id is `{sn}_{name}` on every platform.
+_PROPERTY_PLATFORM_SWAPS: dict[str, tuple[str, ...]] = {
+    "sensor": ("select", "number"),
+    "binary_sensor": ("switch",),
+    "select": ("sensor",),
+    "number": ("sensor",),
+    "switch": ("binary_sensor",),
+}
+
+
+@callback
+def remove_moved_property_entities(
+    hass: HomeAssistant, sn: str, specs: Iterable[dict[str, Any]]
+) -> None:
+    """
+    Drop the registry row a property left on the platform it no longer uses.
+
+    A property's platform follows its spec (see `classify`). When that changes, the
+    new entity is created under the same unique_id on the new platform, and the old
+    platform's row lingers as an unavailable entity with nothing behind it.
+    """
+    registry = er.async_get(hass)
+    for spec in specs:
+        uid = f"{sn}_{spec['name']}"
+        for platform in _PROPERTY_PLATFORM_SWAPS.get(classify(spec) or "", ()):
+            entity_id = registry.async_get_entity_id(platform, DOMAIN, uid)
+            if entity_id:
+                registry.async_remove(entity_id)
 
 
 class EufySdkPropertyEntity(EufySdkDeviceEntity):

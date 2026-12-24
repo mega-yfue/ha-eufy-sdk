@@ -84,6 +84,16 @@ Default works with the bare snapshot endpoint. Auto, Stored, and Live require a 
 containing [request-mode support](https://github.com/mega-yfue/ha-eufy-sdk-bridge/pull/79). Older
 bridge versions ignore the `mode` query and therefore use Default behaviour.
 
+## Recordings
+
+**Media → eufy-sdk** has a folder per camera listing the recordings its HomeBase 3 holds for the
+current day, newest first, each named by its start time and trigger (Motion or Person). Every camera
+is listed; opening one that isn't on a HomeBase 3 says it has no stored recordings. Playing a
+recording downloads it from the station through the bridge, which takes a few seconds.
+
+This requires the recordings API in
+[bridge PR #231](https://github.com/mega-yfue/ha-eufy-sdk-bridge/pull/231).
+
 ## Migrating from `fuatakgun/eufy_security`
 
 Two things that cost real time when moving an existing setup across. Neither is a bug — they are

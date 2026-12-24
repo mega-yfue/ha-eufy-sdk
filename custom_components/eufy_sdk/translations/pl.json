@@ -30,6 +30,9 @@
       "pan_right": {
         "name": "Obróć w prawo"
       },
+      "ptz_calibrate": {
+        "name": "Kalibruj obrót i pochylenie"
+      },
       "preset_goto": {
         "name": "Przejdź do zapisanej pozycji"
       },
@@ -204,7 +207,8 @@
     "error": {
       "cannot_connect": "Nie można połączyć się z mostkiem pod tym hostem/portem.",
       "invalid_2fa": "Kod weryfikacyjny nie został zaakceptowany.",
-      "invalid_captcha": "Captcha nie została zaakceptowana."
+      "invalid_captcha": "Captcha nie została zaakceptowana.",
+      "login_refused": "eufy odrzucił logowanie: {reason}. Jeśli prosi o odczekanie, odczekaj tyle przed kolejną próbą; każda próba w tym czasie wydłuża blokadę."
     },
     "abort": {
       "already_configured": "Ten mostek jest już skonfigurowany.",
@@ -262,6 +266,22 @@
           }
         }
       }
+    },
+    "image_vault_no_password": {
+      "title": "Obrazy „Last event” z eufy wymagają hasła sejfu",
+      "description": "HomeBase na Twoim koncie zapisuje obrazy „Last event” z szyfrowaniem Local Advanced Encryption, więc bridge nie może ich wyświetlić.\n\nWpisz hasło Local Advanced Encryption z aplikacji eufy jako `vault_password` w konfiguracji dodatku bridge (lub `EUFY_VAULT_PASSWORD` dla samodzielnego bridge), a następnie uruchom bridge ponownie."
+    },
+    "image_vault_wrong_password": {
+      "title": "Hasło sejfu eufy jest nieprawidłowe",
+      "description": "Bridge nie mógł odblokować obrazów „Last event” podanym hasłem sejfu. Sprawdź hasło Local Advanced Encryption w aplikacji eufy, popraw `vault_password` (lub `EUFY_VAULT_PASSWORD`) i uruchom bridge ponownie.\n\nKażde błędne hasło zużywa jedną z ograniczonych prób w eufy."
+    },
+    "image_vault_locked": {
+      "title": "eufy zablokował próby hasła sejfu",
+      "description": "eufy odrzucił hasło sejfu, ponieważ wykonano zbyt wiele prób. Odczekaj przed ponowną próbą, sprawdź hasło Local Advanced Encryption w aplikacji eufy, popraw `vault_password` (lub `EUFY_VAULT_PASSWORD`) i uruchom bridge ponownie."
+    },
+    "image_vault_failed": {
+      "title": "Nie udało się odszyfrować obrazów „Last event” z eufy",
+      "description": "Bridge nie mógł odszyfrować zaszyfrowanych obrazów „Last event”. Log bridge zawiera wiersz `v8 cover` z krokiem, na którym się zatrzymał; dołącz go do zgłoszenia."
     }
   },
   "selector": {

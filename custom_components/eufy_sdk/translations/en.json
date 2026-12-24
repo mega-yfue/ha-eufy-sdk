@@ -30,6 +30,9 @@
       "pan_right": {
         "name": "Pan right"
       },
+      "ptz_calibrate": {
+        "name": "Calibrate pan and tilt"
+      },
       "preset_goto": {
         "name": "Go to preset"
       },
@@ -204,7 +207,8 @@
     "error": {
       "cannot_connect": "Could not reach the bridge at that host/port.",
       "invalid_2fa": "That verification code was not accepted.",
-      "invalid_captcha": "That captcha was not accepted."
+      "invalid_captcha": "That captcha was not accepted.",
+      "login_refused": "eufy refused the login: {reason}. If it asks you to wait, wait that long before trying again; every attempt during a cooldown extends it."
     },
     "abort": {
       "already_configured": "This bridge is already configured.",
@@ -262,6 +266,22 @@
           }
         }
       }
+    },
+    "image_vault_no_password": {
+      "title": "eufy \"Last event\" images need your vault password",
+      "description": "A HomeBase on your account stores its \"Last event\" images with Local Advanced Encryption, so the bridge cannot show them.\n\nEnter your Local Advanced Encryption password from the eufy app as `vault_password` in the bridge add-on's configuration (or `EUFY_VAULT_PASSWORD` for a standalone bridge), then restart the bridge."
+    },
+    "image_vault_wrong_password": {
+      "title": "The eufy vault password does not match",
+      "description": "The bridge could not unlock your \"Last event\" images with the vault password it was given. Check your Local Advanced Encryption password in the eufy app, correct `vault_password` (or `EUFY_VAULT_PASSWORD`) and restart the bridge.\n\nEach wrong password uses one of eufy's limited attempts."
+    },
+    "image_vault_locked": {
+      "title": "eufy has locked vault password attempts",
+      "description": "eufy refused the vault password because too many attempts were made. Wait before trying again, check your Local Advanced Encryption password in the eufy app, then correct `vault_password` (or `EUFY_VAULT_PASSWORD`) and restart the bridge."
+    },
+    "image_vault_failed": {
+      "title": "eufy \"Last event\" images could not be decoded",
+      "description": "The bridge could not decode your encrypted \"Last event\" images. The bridge log has a `v8 cover` line with the step it stopped at; please include it when you report this."
     }
   },
   "selector": {

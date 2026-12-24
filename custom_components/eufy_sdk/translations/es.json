@@ -30,6 +30,9 @@
       "pan_right": {
         "name": "Girar a la derecha"
       },
+      "ptz_calibrate": {
+        "name": "Calibrar giro e inclinación"
+      },
       "preset_goto": {
         "name": "Ir al preajuste"
       },
@@ -198,7 +201,8 @@
     "error": {
       "cannot_connect": "No se ha podido acceder al puente en ese host/puerto.",
       "invalid_2fa": "No se ha aceptado ese código de verificación.",
-      "invalid_captcha": "No se ha aceptado ese captcha."
+      "invalid_captcha": "No se ha aceptado ese captcha.",
+      "login_refused": "eufy rechazó el inicio de sesión: {reason}. Si pide esperar, espera ese tiempo antes de volver a intentarlo; cada intento durante la espera la alarga."
     },
     "abort": {
       "already_configured": "Este puente ya está configurado.",

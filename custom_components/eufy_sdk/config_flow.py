@@ -54,6 +54,9 @@ class EufySdkFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         self._host: str = ""
         self._port: int = DEFAULT_PORT
         self._go2rtc_rtsp_port: int = DEFAULT_GO2RTC_RTSP_PORT
+        # eufy's reason for refusing the last login step, for the `login_refused`
+        # error to show.
+        self._refusal: str = ""
 
     def _set_bridge_fields(self, data: dict[str, Any]) -> None:
         """Store bridge form/discovery fields on the in-progress flow."""
@@ -386,6 +389,21 @@ class EufySdkFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                 return entry
         return None
 
+    def _login_refused(self, err: EufySdkApiClientError | None) -> str:
+        """
+        Note eufy's refusal of a login step and return the form error to show.
+
+        The bridge replies with eufy's own reason (a cooldown, an expired captcha). It
+        used to escape the step as an unhandled error, which Home Assistant shows as
+        "Unknown error occurred"; shown on the form, the user can see why and wait.
+        """
+        if err is None:
+            self._refusal = "eufy did not accept the login; see the bridge log for why"
+        else:
+            LOGGER.warning("eufy refused the login step: %s", err)
+            self._refusal = str(err)
+        return "login_refused"
+
     async def async_step_twofa(
         self,
         user_input: dict[str, Any] | None = None,
@@ -398,10 +416,21 @@ class EufySdkFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             if user_input.get("resend"):
                 await self._client.retrigger_auth()
                 return await self._continue_auth()
-            auth = await self._client.submit_2fa(str(user_input["code"]))
-            if auth.get("state") == "ok":
-                return await self._continue_auth()
-            errors["base"] = "invalid_2fa"
+            try:
+                auth = await self._client.submit_2fa(str(user_input["code"]))
+            except EufySdkApiClientCommunicationError as err:
+                LOGGER.error("2FA submit could not reach the bridge: %s", err)
+                errors["base"] = "cannot_connect"
+            except EufySdkApiClientError as err:
+                errors["base"] = self._login_refused(err)
+            else:
+                if auth.get("state") == "ok":
+                    return await self._continue_auth()
+                errors["base"] = (
+                    "invalid_2fa"
+                    if auth.get("state") == "require_2fa"
+                    else self._login_refused(None)
+                )
 
         return self.async_show_form(
             step_id="twofa",
@@ -411,6 +440,7 @@ class EufySdkFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.Optional("resend", default=False): selector.BooleanSelector(),
                 },
             ),
+            description_placeholders={"reason": self._refusal},
             errors=errors,
         )
 
@@ -426,12 +456,25 @@ class EufySdkFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             if user_input.get("refresh"):
                 await self._client.retrigger_auth()
                 return await self._continue_auth()
-            auth = await self._client.submit_captcha(str(user_input["answer"]))
-            # A correct answer can lead on to an email 2FA code instead of straight to
-            # "ok"; only another captcha means the answer was wrong.
-            if auth.get("state") in ("ok", "require_2fa"):
-                return await self._continue_auth()
-            errors["base"] = "invalid_captcha"
+            try:
+                auth = await self._client.submit_captcha(str(user_input["answer"]))
+            except EufySdkApiClientCommunicationError as err:
+                LOGGER.error("captcha submit could not reach the bridge: %s", err)
+                errors["base"] = "cannot_connect"
+            except EufySdkApiClientError as err:
+                errors["base"] = self._login_refused(err)
+            else:
+                # A correct answer can lead on to an email 2FA code instead of straight
+                # to "ok"; only another captcha means the answer was wrong. Anything
+                # else is eufy refusing the login itself (a cooldown, for one), which
+                # "not accepted" would misreport as a wrong answer.
+                if auth.get("state") in ("ok", "require_2fa"):
+                    return await self._continue_auth()
+                errors["base"] = (
+                    "invalid_captcha"
+                    if auth.get("state") == "require_captcha"
+                    else self._login_refused(None)
+                )
 
         auth = await self._client.auth_status()
         image = auth.get("image", "")
@@ -447,7 +490,8 @@ class EufySdkFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             description_placeholders={
                 "image": f"![captcha]({image})"
                 if image
-                else "(captcha unavailable — tick refresh)"
+                else "(captcha unavailable — tick refresh)",
+                "reason": self._refusal,
             },
             errors=errors,
         )
