@@ -1,7 +1,7 @@
 # ruff: noqa: ANN201, D100, D101, D102, INP001, PT009, SLF001
 import asyncio
 import unittest
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
 from custom_components.eufy_sdk import event
@@ -89,6 +89,25 @@ class HistoryTests(unittest.IsolatedAsyncioTestCase):
             await task
         self.assertEqual(self.read.call_count, 2)
         self.entity._trigger_event.assert_not_called()
+
+    async def test_future_record_fires_once_when_clock_catches_up(self):
+        record = {
+            "recordId": "17",
+            "startTime": "2026-01-03 11:11:50",
+            "timeZone": "+0100",
+            "personName": "Example",
+        }
+        self.read.side_effect = [(1, []), *((1, [record]) for _ in range(3))]
+        later = NOW + timedelta(seconds=30)
+        with patch.object(
+            event.dt_util, "utcnow", side_effect=[NOW, NOW, later, later]
+        ):
+            await self.entity._poll(NOW)
+            await self.entity._poll(NOW)
+            self.entity._trigger_event.assert_not_called()
+            await self.entity._poll(later)
+            await self.entity._poll(later)
+        self.entity._trigger_event.assert_called_once()
 
     async def test_history_is_not_a_live_push(self):
         row = {

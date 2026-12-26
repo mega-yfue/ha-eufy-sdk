@@ -16,7 +16,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .api import EufySdkApiClientError
-from .const import EVENT_TYPE
+from .const import EVENT_TYPE, LOGGER
 from .entity import EufySdkDeviceEntity, has_capability
 from .pushmap import (
     DETECTION_CAPABILITIES,
@@ -73,6 +73,7 @@ class EufySdkRecordedPersonEvent(EufySdkDeviceEntity, EventEntity):
         self._seen: set[tuple[datetime, str]] = set()
         self._busy = False
         self._removed = False
+        self._read_failed = False
 
     async def async_added_to_hass(self) -> None:
         """Read only while the user has enabled this entity."""
@@ -98,6 +99,12 @@ class EufySdkRecordedPersonEvent(EufySdkDeviceEntity, EventEntity):
         try:
             generation, rows = await self.client.person_history(self._sn)
         except (EufySdkApiClientError, OSError, TimeoutError):
+            if not self._read_failed:
+                LOGGER.debug(
+                    "Person history unavailable; check bridge support "
+                    "and EUFY_NVR_PERSON_HISTORY"
+                )
+            self._read_failed = True
             self._session = None
             return
         finally:
@@ -105,6 +112,7 @@ class EufySdkRecordedPersonEvent(EufySdkDeviceEntity, EventEntity):
         if self._removed or not station or self.device.get("stationSn") != station:
             self._session = None
             return
+        self._read_failed = False
         baseline = self._session != (generation, station)
         self._session = (generation, station)
         now = dt_util.utcnow()
@@ -123,8 +131,10 @@ class EufySdkRecordedPersonEvent(EufySdkDeviceEntity, EventEntity):
             if not isinstance(rid, str) or not rid.isdecimal() or stamp < cutoff:
                 continue
             key = (stamp, rid)
-            if baseline or stamp > now:
+            if baseline:
                 self._seen.add(key)
+                continue
+            if stamp > now:
                 continue
             name = row.get("personName")
             if key not in self._seen and isinstance(name, str) and name.strip():
