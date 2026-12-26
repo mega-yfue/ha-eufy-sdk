@@ -47,6 +47,14 @@
       }
     },
     "event": {
+      "recorded_person": {
+        "name": "Recognized person in recording",
+        "state_attributes": {
+          "event_type": {
+            "state": { "recognized": "Recognized" }
+          }
+        }
+      },
       "doorbell": {
         "name": "Doorbell"
       },

@@ -181,6 +181,24 @@ without `decodedState` continue through the legacy raw-state path. This does not
 add a decoded event stream, increase the configured polling frequency, or guarantee
 that a snapshot is a fresh physical device confirmation.
 
+## Recognized person in recording
+
+For T8E00 and T8P00 cameras on a T8N00, enable `EUFY_NVR_PERSON_HISTORY=1` on a
+compatible Docker bridge (SDK 0.7.0 or later with the person-history command).
+The official add-on also needs an option to enable this feature
+([add-on #102](https://github.com/mega-yfue/ha-eufy-sdk-addon/pull/102)).
+Then enable **Recognized person in recording** for each
+wanted camera. Both settings default to off. Use a trusted bridge network.
+Names may be stored in Home Assistant history.
+
+The entity checks every 30 seconds for named recordings up to 90 seconds old.
+It skips the initial history after startup, reconnect or a failed read.
+The event attributes include `record_id`, `recorded_at` (UTC) and `person_name`.
+Unrecognized faces, ambiguous matches and missing time zones produce no event.
+Push is optional. A push and a recording can describe the same visit, so use
+one source per automation. This is delayed recording metadata. Never use it
+to authorize entry.
+
 ## Live output resolution
 
 In the integration options, **Live video output resolution** selects **Default output**

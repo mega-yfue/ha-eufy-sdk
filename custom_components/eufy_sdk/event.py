@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from homeassistant.components.event import (
@@ -11,9 +12,11 @@ from homeassistant.components.event import (
     EventEntity,
 )
 from homeassistant.core import callback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from .const import EVENT_TYPE
+from .api import EufySdkApiClientError
+from .const import EVENT_TYPE, LOGGER
 from .entity import EufySdkDeviceEntity, has_capability
 from .pushmap import (
     DETECTION_CAPABILITIES,
@@ -43,6 +46,9 @@ async def async_setup_entry(
     entities: list[EventEntity] = []
     for sn, dev in coordinator.data.items():
         caps = set(dev.get("capabilities", []))
+        station = coordinator.data.get(dev.get("stationSn"), {})
+        if dev.get("model") in {"T8E00", "T8P00"} and station.get("model") == "T8N00":
+            entities.append(EufySdkRecordedPersonEvent(coordinator, sn))
         if "doorbell" in caps:
             entities.append(EufySdkDoorbellEvent(coordinator, sn))
         if caps & DETECTION_CAPABILITIES:
@@ -50,6 +56,100 @@ async def async_setup_entry(
         if has_capability(dev, "lock"):
             entities.append(EufySdkLockEvent(coordinator, sn))
     async_add_entities(entities)
+
+
+class EufySdkRecordedPersonEvent(EufySdkDeviceEntity, EventEntity):
+    """Report new named NVR recordings independently of real-time push events."""
+
+    _attr_entity_registry_enabled_default = False
+    _attr_translation_key = "recorded_person"
+    _attr_event_types = ("recognized",)
+
+    def __init__(self, coordinator: EufySdkDataUpdateCoordinator, sn: str) -> None:
+        """Start with no history baseline."""
+        super().__init__(coordinator, sn)
+        self._attr_unique_id = f"{sn}_recorded_person"
+        self._session: tuple[int, str] | None = None
+        self._seen: set[tuple[datetime, str]] = set()
+        self._busy = False
+        self._removed = False
+        self._read_failed = False
+
+    async def async_added_to_hass(self) -> None:
+        """Read only while the user has enabled this entity."""
+        await super().async_added_to_hass()
+        self._removed = False
+        self.async_on_remove(
+            async_track_time_interval(self.hass, self._poll, timedelta(seconds=30))
+        )
+        await self._poll(dt_util.utcnow())
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Discard any outstanding reply."""
+        self._removed = True
+        self._session = None
+        await super().async_will_remove_from_hass()
+
+    async def _poll(self, _now: datetime) -> None:
+        """Baseline on connection changes or errors and never replay old records."""
+        if self._busy or self._removed:
+            return
+        self._busy = True
+        station = self.device.get("stationSn")
+        try:
+            generation, rows = await self.client.person_history(self._sn)
+        except (EufySdkApiClientError, OSError, TimeoutError):
+            if not self._read_failed:
+                LOGGER.debug(
+                    "Person history unavailable; check bridge support "
+                    "and EUFY_NVR_PERSON_HISTORY"
+                )
+            self._read_failed = True
+            self._session = None
+            return
+        finally:
+            self._busy = False
+        if self._removed or not station or self.device.get("stationSn") != station:
+            self._session = None
+            return
+        self._read_failed = False
+        baseline = self._session != (generation, station)
+        self._session = (generation, station)
+        now = dt_util.utcnow()
+        cutoff = now - timedelta(seconds=90)
+        self._seen = {key for key in self._seen if key[0] >= cutoff}
+        pending = {}
+        for row in rows:
+            try:
+                stamp = datetime.strptime(
+                    f"{row.get('startTime')}{row.get('timeZone')}",
+                    "%Y-%m-%d %H:%M:%S%z",
+                ).astimezone(UTC)
+            except ValueError:
+                continue
+            rid = row.get("recordId")
+            if not isinstance(rid, str) or not rid.isdecimal() or stamp < cutoff:
+                continue
+            key = (stamp, rid)
+            if baseline:
+                self._seen.add(key)
+                continue
+            if stamp > now:
+                continue
+            name = row.get("personName")
+            if key not in self._seen and isinstance(name, str) and name.strip():
+                pending[key] = name
+        for key, name in sorted(pending.items()):
+            self._seen.add(key)
+            self._trigger_event(
+                "recognized",
+                {
+                    "record_id": key[1],
+                    "person_name": name,
+                    "recorded_at": key[0].isoformat(),
+                },
+            )
+            self.async_write_ha_state()
 
 
 class _EufySdkBusEvent(EufySdkDeviceEntity, EventEntity):
