@@ -250,11 +250,13 @@
         "data": {
           "poll_interval_minutes": "Interwał odpytywania chmury (minuty)",
           "soc_refresh_seconds": "Odświeżanie limitów SOC Solarbanka (sekundy)",
-          "live_output_resolution": "Rozdzielczość obrazu na żywo"
+          "live_output_resolution": "Rozdzielczość obrazu na żywo",
+          "battery_two_way_audio": "Dwukierunkowe audio w kamerach na baterię"
         },
         "data_description": {
           "soc_refresh_seconds": "Jak często HA ponownie odczytuje z chmury limity rozładowania/ładowania Solarbanka, aby zmiana wprowadzona w aplikacji była widoczna na suwakach. Dotyczy tylko posiadaczy Solarbanka.",
-          "live_output_resolution": "Używaj Full HD dla źródeł obrazu, które je udostępniają. Pozostałe kamery zachowują domyślną rozdzielczość. Nie zmienia to jakości nagrywania ani ustawienia w aplikacji eufy."
+          "live_output_resolution": "Używaj Full HD dla źródeł obrazu, które je udostępniają. Pozostałe kamery zachowują domyślną rozdzielczość. Nie zmienia to jakości nagrywania ani ustawienia w aplikacji eufy.",
+          "battery_two_way_audio": "Pozwala mówić przez kamery i dzwonki na baterię, które to obsługują (wymaga funkcji podglądu dwukierunkowego audio w Home Assistant Labs). Podgląd na żywo korzysta wtedy z restreamu RTSP mostka, który przenosi kanał mowy, więc pierwszy podgląd po uśpieniu kamery może uruchamiać się dłużej. Kamery zasilane z sieci, które obsługują mowę, mają dwukierunkowe audio bez tej opcji."
         }
       }
     }
