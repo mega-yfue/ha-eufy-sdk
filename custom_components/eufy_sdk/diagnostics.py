@@ -6,11 +6,12 @@ Downloadable from the device/entry page (Settings → Devices & Services → euf
 device inventory without a user hand-copying anything.
 
 Everything that identifies a person, an account, a device or the network is redacted:
-device serials (which key the device maps AND appear as values), device names, the
-bridge host, Wi-Fi SSIDs/BSSIDs, IPs/MACs, the P2P device id, account/member ids, and
-anything credential-shaped. What stays is the diagnostic substance — models, codecs,
-capabilities, and live state — so a maintainer can see WHY a device behaves oddly
-without learning WHOSE it is.
+device serials (which key the device maps AND appear as values, including inside
+stream paths and view ids, where they become the same `device_<n>` token), device
+names, the config entry title, the bridge host, Wi-Fi names/SSIDs/BSSIDs, IPs/MACs,
+the P2P device id, account/member ids, and anything credential-shaped. What stays is
+the diagnostic substance — models, codecs, capabilities, and live state — so a
+maintainer can see WHY a device behaves oddly without learning WHOSE it is.
 
 Redaction is by KEY, case-insensitively and at any depth: a fixed set of identifier
 names plus a few substrings (`passwd`/`password`/`account`/`secret`/`token`) so a
@@ -25,6 +26,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import re
 from typing import TYPE_CHECKING, Any
 
 from .const import CONF_HOST
@@ -54,7 +56,12 @@ _REDACT_KEYS = {
         "device_sn",
         "stationSn",
         "name",
+        "deviceName",
+        "device_name",
+        "title",
         "ssid",
+        "wifiName",
+        "wifi_name",
         "bssid",
         "ip",
         "ipAddress",
@@ -126,6 +133,37 @@ def _redact_base64_json(text: str) -> str:
     return base64.b64encode(cleaned).decode()
 
 
+def _replace_serials(value: Any, tokens: dict[str, str]) -> Any:
+    """
+    Replace each known serial inside string values with its `device_<n>` token.
+
+    A serial also appears inside values the key-based redactor keeps, such as a camera's
+    `/stream/<serial>` path or a view id, so it is swapped for the same token the device
+    map uses.
+    """
+    if not tokens:
+        return value
+    pattern = re.compile(
+        "|".join(re.escape(sn) for sn in sorted(tokens, key=len, reverse=True))
+    )
+
+    def walk(item: Any) -> Any:
+        if isinstance(item, dict):
+            return {key: walk(inner) for key, inner in item.items()}
+        if isinstance(item, list):
+            return [walk(inner) for inner in item]
+        if isinstance(item, str):
+            return pattern.sub(lambda m: tokens[m.group(0)], item)
+        return item
+
+    return walk(value)
+
+
+def _device_tokens(devices: dict[str, dict]) -> dict[str, str]:
+    """Map each serial to its `device_<n>` token, numbered as the device map keys."""
+    return {sn: f"device_{i}" for i, sn in enumerate(sorted(devices)) if sn}
+
+
 def _redact_device_map(devices: dict[str, dict]) -> dict[str, Any]:
     """
     Pseudonymise a device map's keys and redact each value.
@@ -165,7 +203,7 @@ async def async_get_config_entry_diagnostics(
         for cap in dev.get("capabilities", []) or []:
             capability_counts[cap] = capability_counts.get(cap, 0) + 1
 
-    return {
+    report = {
         "config_entry": _redact(entry.as_dict()),
         "connection": {
             "bridge_connected": client.connected,
@@ -182,3 +220,4 @@ async def async_get_config_entry_diagnostics(
         "devices": _redact_device_map(devices),
         "solix_devices": _redact_device_map(solix),
     }
+    return _replace_serials(report, _device_tokens(devices))

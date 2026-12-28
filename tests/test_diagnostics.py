@@ -4,11 +4,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
-from custom_components.eufy_sdk.diagnostics import REDACTED, _redact
+from custom_components.eufy_sdk.diagnostics import (
+    REDACTED,
+    _redact,
+    async_get_config_entry_diagnostics,
+)
 
 
 def _b64_json(obj: object) -> str:
@@ -95,3 +102,61 @@ class RedactionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReportTests(unittest.TestCase):
+    """The whole report: names, the entry title, and serials inside values."""
+
+    SN = "T84A1P0000002287"
+
+    def report(self) -> dict:
+        coordinator = SimpleNamespace(
+            data={
+                self.SN: {
+                    "sn": self.SN,
+                    "model": "T84A1",
+                    "stream": f"/stream/{self.SN}",
+                    "views": [
+                        {
+                            "id": f"{self.SN}_view_1",
+                            "stream": f"/stream/{self.SN}?view=1",
+                        }
+                    ],
+                    "state": {
+                        "wifiName": "HomeWiFi",
+                        "deviceName": "Garage",
+                        "wifiRssi": -60,
+                    },
+                }
+            },
+            last_update_success=True,
+        )
+        client = SimpleNamespace(
+            connected=True,
+            auth_status=AsyncMock(return_value={"state": "ok", "schemaVersion": 1}),
+        )
+        entry = Mock()
+        entry.runtime_data = SimpleNamespace(
+            coordinator=coordinator, client=client, properties={}
+        )
+        entry.as_dict.return_value = {
+            "title": "eufy bridge (192.168.1.5:3000)",
+            "data": {"host": "192.168.1.5"},
+        }
+        return asyncio.run(async_get_config_entry_diagnostics(Mock(), entry))
+
+    def test_names_and_the_entry_title_are_redacted(self) -> None:
+        out = self.report()
+        self.assertEqual(out["config_entry"]["title"], REDACTED)
+        state = out["devices"]["device_0"]["state"]
+        self.assertEqual(state["wifiName"], REDACTED)
+        self.assertEqual(state["deviceName"], REDACTED)
+        self.assertEqual(state["wifiRssi"], -60)
+
+    def test_serials_inside_values_become_the_device_token(self) -> None:
+        out = self.report()
+        dev = out["devices"]["device_0"]
+        self.assertEqual(dev["stream"], "/stream/device_0")
+        self.assertEqual(dev["views"][0]["id"], "device_0_view_1")
+        self.assertEqual(dev["views"][0]["stream"], "/stream/device_0?view=1")
+        self.assertNotIn(self.SN, json.dumps(out))
