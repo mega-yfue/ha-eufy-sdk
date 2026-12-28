@@ -12,7 +12,6 @@ from homeassistant.components.event import (
     EventEntity,
 )
 from homeassistant.core import callback
-from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .api import EufySdkApiClientError
@@ -27,6 +26,11 @@ from .pushmap import (
     LOCK_UNLOCKED,
     decode_lock_event,
 )
+
+# How often a polled entity (only EufySdkRecordedPersonEvent) reads the bridge.
+SCAN_INTERVAL = timedelta(seconds=30)
+# A name is stored some time after its recording starts; older ones are past visits.
+RECORDING_MAX_AGE = timedelta(seconds=90)
 
 if TYPE_CHECKING:
     from homeassistant.core import Event, HomeAssistant
@@ -58,97 +62,69 @@ async def async_setup_entry(
 
 
 class EufySdkRecordedPersonEvent(EufySdkDeviceEntity, EventEntity):
-    """Report new named NVR recordings independently of real-time push events."""
+    """
+    A person the station recognised in a new recording, without needing a push.
+
+    Polled every SCAN_INTERVAL while the user has enabled the entity. A recording is
+    reported once, when its name is known, and only if it started after this entity did
+    and at most RECORDING_MAX_AGE ago, so past visits are never replayed.
+    """
 
     _attr_entity_registry_enabled_default = False
     _attr_translation_key = "recorded_person"
     _attr_event_types = ("recognized",)
 
     def __init__(self, coordinator: EufySdkDataUpdateCoordinator, sn: str) -> None:
-        """Start with no history baseline."""
+        """Ignore every recording that started before now."""
         super().__init__(coordinator, sn)
         self._attr_unique_id = f"{sn}_recorded_person"
-        self._session: tuple[int, str] | None = None
-        self._seen: set[tuple[datetime, str]] = set()
-        self._busy = False
-        self._removed = False
-        self._read_failed = False
+        self._since = dt_util.utcnow()
+        self._reported: dict[str, datetime] = {}
 
-    async def async_added_to_hass(self) -> None:
-        """Read only while the user has enabled this entity."""
-        await super().async_added_to_hass()
-        self._removed = False
-        self.async_on_remove(
-            async_track_time_interval(self.hass, self._poll, timedelta(seconds=30))
-        )
-        await self._poll(dt_util.utcnow())
+    @property
+    def should_poll(self) -> bool:
+        """Poll the recordings, which the coordinator does not carry."""
+        return True
 
-    async def async_will_remove_from_hass(self) -> None:
-        """Discard any outstanding reply."""
-        self._removed = True
-        self._session = None
-        await super().async_will_remove_from_hass()
-
-    async def _poll(self, _now: datetime) -> None:
-        """Baseline on connection changes or errors and never replay old records."""
-        if self._busy or self._removed:
-            return
-        self._busy = True
-        station = self.device.get("stationSn")
+    async def async_update(self) -> None:
+        """Fire for each newly recognised person, oldest recording first."""
         try:
-            generation, rows = await self.client.person_history(self._sn)
-        except (EufySdkApiClientError, OSError, TimeoutError):
-            if not self._read_failed:
-                LOGGER.debug(
-                    "Person history unavailable; check bridge support "
-                    "and EUFY_NVR_PERSON_HISTORY"
-                )
-            self._read_failed = True
-            self._session = None
+            records = await self.client.person_history(self._sn)
+        except (EufySdkApiClientError, OSError, TimeoutError) as err:
+            LOGGER.debug("Person history of %s unavailable: %s", self._sn, err)
             return
-        finally:
-            self._busy = False
-        if self._removed or not station or self.device.get("stationSn") != station:
-            self._session = None
-            return
-        self._read_failed = False
-        baseline = self._session != (generation, station)
-        self._session = (generation, station)
         now = dt_util.utcnow()
-        cutoff = now - timedelta(seconds=90)
-        self._seen = {key for key in self._seen if key[0] >= cutoff}
-        pending = {}
-        for row in rows:
-            try:
-                stamp = datetime.strptime(
-                    f"{row.get('startTime')}{row.get('timeZone')}",
-                    "%Y-%m-%d %H:%M:%S%z",
-                ).astimezone(UTC)
-            except ValueError:
+        since = max(self._since, now - RECORDING_MAX_AGE)
+        self._reported = {k: at for k, at in self._reported.items() if at >= since}
+        named = [
+            (at, record["recordId"], record["personName"])
+            for record in records
+            if record.get("personName") and (at := _recorded_at(record))
+        ]
+        for at, record_id, name in sorted(named):
+            # A station clock running ahead: wait until ours has caught up.
+            if not since <= at <= now or record_id in self._reported:
                 continue
-            rid = row.get("recordId")
-            if not isinstance(rid, str) or not rid.isdecimal() or stamp < cutoff:
-                continue
-            key = (stamp, rid)
-            if baseline:
-                self._seen.add(key)
-                continue
-            if stamp > now:
-                continue
-            name = row.get("personName")
-            if key not in self._seen and isinstance(name, str) and name.strip():
-                pending[key] = name
-        for key, name in sorted(pending.items()):
-            self._seen.add(key)
+            self._reported[record_id] = at
             self._trigger_event(
                 "recognized",
                 {
-                    "record_id": key[1],
+                    "record_id": record_id,
                     "person_name": name,
-                    "recorded_at": key[0].isoformat(),
+                    "recorded_at": at.isoformat(),
                 },
             )
             self.async_write_ha_state()
+
+
+def _recorded_at(record: dict) -> datetime | None:
+    """Return when a recording started (UTC), None without a usable time and zone."""
+    try:
+        return datetime.strptime(
+            f"{record.get('startTime')}{record.get('timeZone')}", "%Y-%m-%d %H:%M:%S%z"
+        ).astimezone(UTC)
+    except ValueError:
+        return None
 
 
 class _EufySdkBusEvent(EufySdkDeviceEntity, EventEntity):

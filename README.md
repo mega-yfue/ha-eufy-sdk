@@ -183,21 +183,20 @@ that a snapshot is a fresh physical device confirmation.
 
 ## Recognized person in recording
 
-Enable `EUFY_NVR_PERSON_HISTORY=1` on a compatible Docker bridge. Home Assistant
-creates the entity for cameras whose bridge reports `personHistory: true`.
-The official add-on also needs an option to enable this feature
-([add-on #102](https://github.com/mega-yfue/ha-eufy-sdk-addon/pull/102)).
-Then enable **Recognized person in recording** for each
-wanted camera. Both settings default to off. Use a trusted bridge network.
-Names may be stored in Home Assistant history.
+For cameras on an NVR S4 with face recognition: an event entity that fires when the
+station has recognized someone in a new recording, also with push notifications off.
 
-The entity checks every 30 seconds for named recordings up to 90 seconds old.
-It skips the initial history after startup, reconnect or a failed read.
-The event attributes include `record_id`, `recorded_at` (UTC) and `person_name`.
-Unrecognized faces, ambiguous matches and missing time zones produce no event.
-Push is optional. A push and a recording can describe the same visit, so use
-one source per automation. This is delayed recording metadata. Never use it
-to authorize entry.
+1. Set `EUFY_NVR_PERSON_HISTORY=1` on the bridge (the add-on needs an option for it,
+   [add-on #102](https://github.com/mega-yfue/ha-eufy-sdk-addon/pull/102)). Every client
+   of the bridge can then read the names, so use it on a trusted network.
+2. Enable **Recognized person in recording** on each camera you want it for.
+
+The event carries `person_name`, `record_id` and `recorded_at` (UTC), and Home Assistant
+keeps them in its history. It is checked every 30 seconds and reports recordings up to
+90 seconds old, so it comes after the visit. Recordings from before Home Assistant
+started, and faces the station can't match to one named person, are not reported. A push
+can report the same visit, so use one of the two per automation. Never use it to unlock
+a door.
 
 ## Live output resolution
 

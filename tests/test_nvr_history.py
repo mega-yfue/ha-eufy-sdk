@@ -1,150 +1,109 @@
 # ruff: noqa: ANN201, D100, D101, D102, INP001, PT009, SLF001
-import asyncio
 import unittest
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
 from custom_components.eufy_sdk import event
+from custom_components.eufy_sdk.api import EufySdkApiClient, EufySdkApiClientError
 
 CAM = "T8P10EXAMPLE0001"
-NOW = datetime(2026, 1, 3, 10, 11, 40, tzinfo=UTC)
+START = datetime(2026, 1, 3, 10, 11, 0, tzinfo=UTC)
 
 
-class HistoryTests(unittest.IsolatedAsyncioTestCase):
+def _record(record_id: str, second: int, name: str | None = "Example") -> dict:
+    """Return a recording that started `second` s after START, in station time."""
+    at = START + timedelta(hours=1, seconds=second)
+    record = {
+        "recordId": record_id,
+        "startTime": at.strftime("%Y-%m-%d %H:%M:%S"),
+        "timeZone": "+0100",
+    }
+    return {**record, "personName": name} if name else record
+
+
+class RecordedPersonTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        clock = patch.object(event.dt_util, "utcnow", side_effect=lambda: self.now)
+        self.now = START
+        clock.start()
+        self.addCleanup(clock.stop)
         coordinator = Mock()
         coordinator.data = {
-            "hub": {"name": "NVR", "model": "T8N00", "category": "station"},
-            CAM: {
-                "name": "PoE Cam E41",
-                "model": "T8P10",
-                "personHistory": True,
-                "category": "camera",
-                "stationSn": "hub",
-                "capabilities": ["person_detection"],
-            },
-            "other": {"model": "T8E00", "stationSn": "other-hub"},
+            "hub": {"model": "T8N00"},
+            CAM: {"stationSn": "hub", "personHistory": True},
+            "off": {"stationSn": "hub", "personHistory": False},
+            "old-bridge": {"stationSn": "hub"},
         }
-        for key, capability in (("absent", None), ("off", False), ("string", "true")):
-            dev = {**coordinator.data[CAM], "model": "T8E00"}
-            dev.pop("personHistory")
-            if capability is not None:
-                dev["personHistory"] = capability
-            coordinator.data[key] = dev
-        added = []
         coordinator.config_entry.runtime_data.coordinator = coordinator
+        added = []
         await event.async_setup_entry(Mock(), coordinator.config_entry, added.extend)
-        matches = [e for e in added if e.unique_id == f"{CAM}_recorded_person"]
-        self.assertEqual(len(matches), 1)
-        self.assertEqual(
-            [e for e in added if isinstance(e, event.EufySdkRecordedPersonEvent)],
-            matches,
-        )
-        self.entity = matches[0]
+        (self.entity,) = added
+        self.fired = []
+        self.entity._trigger_event = lambda _type, attrs: self.fired.append(attrs)
         self.entity.async_write_ha_state = Mock()
-        self.entity._trigger_event = Mock()
-        self.read = AsyncMock()
-        self.entity.client.person_history = self.read
+        self.read = self.entity.client.person_history = AsyncMock()
 
-    async def test_late_name_timeout_and_stale_records(self):
-        row = {
-            "recordId": "42",
-            "startTime": "2026-01-03 11:11:33",
-            "timeZone": "+0100",
-        }
-        named = {**row, "personName": "Example"}
-        self.read.side_effect = [
-            (1, []),
-            (1, [row]),
-            (
-                1,
-                [
-                    named,
-                    {**named, "startTime": "2026-01-03 10:11:33"},
-                    {**named, "recordId": "43", "timeZone": None},
-                ],
-            ),
-            TimeoutError(),
-            (1, [{**named, "recordId": "45"}]),
-        ]
-        with patch.object(event.dt_util, "utcnow", return_value=NOW):
-            for _ in range(5):
-                await self.entity._poll(NOW)
-        self.entity._trigger_event.assert_called_once()
+    async def _poll(self, second: int, *records: dict) -> list[str]:
+        """Poll `second` s after START; return the ids of the recordings reported."""
+        self.now = START + timedelta(seconds=second)
+        self.read.return_value = list(records)
+        self.fired.clear()
+        await self.entity.async_update()
+        return [attrs["record_id"] for attrs in self.fired]
 
-    async def test_move_during_read_and_overlapping_ticks(self):
-        gate = asyncio.Event()
-        started = asyncio.Event()
+    def test_is_an_opt_in_polled_entity(self):
+        self.assertEqual(self.entity.unique_id, f"{CAM}_recorded_person")
+        self.assertFalse(self.entity.entity_registry_enabled_default)
+        self.assertTrue(self.entity.should_poll)
 
-        async def read(_sn: str) -> tuple[int, list[dict]]:
-            started.set()
-            await gate.wait()
-            return 1, [
+    async def test_reports_a_recording_once_with_its_utc_time(self):
+        self.assertEqual(await self._poll(30, _record("7", 10)), ["7"])
+        self.assertEqual(
+            self.fired,
+            [
                 {
-                    "recordId": "1",
-                    "startTime": "2026-01-03 11:11:30",
-                    "timeZone": "+0100",
-                    "personName": "Example",
+                    "record_id": "7",
+                    "person_name": "Example",
+                    "recorded_at": "2026-01-03T10:11:10+00:00",
                 }
-            ]
-
-        self.read.return_value = (1, [])
-        with patch.object(event.dt_util, "utcnow", return_value=NOW):
-            await self.entity._poll(NOW)
-            self.read.side_effect = read
-            task = asyncio.create_task(self.entity._poll(NOW))
-            await started.wait()
-            await self.entity._poll(NOW)
-            self.entity.device["stationSn"] = "other"
-            gate.set()
-            await task
-        self.assertEqual(self.read.call_count, 2)
-        self.entity._trigger_event.assert_not_called()
-
-    async def test_future_record_fires_once_when_clock_catches_up(self):
-        record = {
-            "recordId": "17",
-            "startTime": "2026-01-03 11:11:50",
-            "timeZone": "+0100",
-            "personName": "Example",
-        }
-        self.read.side_effect = [(1, []), *((1, [record]) for _ in range(3))]
-        later = NOW + timedelta(seconds=30)
-        with patch.object(
-            event.dt_util, "utcnow", side_effect=[NOW, NOW, later, later]
-        ):
-            await self.entity._poll(NOW)
-            await self.entity._poll(NOW)
-            self.entity._trigger_event.assert_not_called()
-            await self.entity._poll(later)
-            await self.entity._poll(later)
-        self.entity._trigger_event.assert_called_once()
-
-    async def test_history_is_not_a_live_push(self):
-        row = {
-            "recordId": "17",
-            "startTime": "2026-01-03 11:11:35",
-            "timeZone": "+0100",
-            "personName": "Example",
-        }
-        later = {**row, "recordId": "18", "startTime": "2026-01-03 11:11:36"}
-        self.read.side_effect = [
-            (1, [row]),
-            (1, [row, later]),
-            (1, [later]),
-            (2, [{**later, "recordId": "19"}]),
-        ]
-        with patch.object(event.dt_util, "utcnow", return_value=NOW):
-            await self.entity._poll(NOW)
-            self.entity._trigger_event.assert_not_called()
-            for _ in range(3):
-                await self.entity._poll(NOW)
-        self.read.assert_called_with(CAM)
-        self.entity._trigger_event.assert_called_once_with(
-            "recognized",
-            {
-                "record_id": "18",
-                "person_name": "Example",
-                "recorded_at": "2026-01-03T10:11:36+00:00",
-            },
+            ],
         )
+        self.read.assert_awaited_with(CAM)
+        self.assertEqual(await self._poll(60, _record("7", 10)), [])
+
+    async def test_reports_every_new_recording_oldest_first(self):
+        records = (_record("9", 25), _record("10", 20))
+        self.assertEqual(await self._poll(30, *records), ["10", "9"])
+        self.assertEqual(self.entity.async_write_ha_state.call_count, 2)
+
+    async def test_waits_for_a_late_name(self):
+        self.assertEqual(await self._poll(30, _record("7", 10, name=None)), [])
+        self.assertEqual(await self._poll(60, _record("7", 10)), ["7"])
+
+    async def test_never_replays_past_recordings(self):
+        self.assertEqual(await self._poll(30, _record("1", -1)), [])
+        self.assertEqual(await self._poll(200, _record("2", 109)), [])
+        self.assertEqual(await self._poll(200, _record("3", 110)), ["3"])
+
+    async def test_a_failed_read_loses_no_recent_recording_and_repeats_none(self):
+        self.assertEqual(await self._poll(30, _record("7", 10)), ["7"])
+        for error in (EufySdkApiClientError("x"), TimeoutError(), OSError()):
+            self.read.side_effect = error
+            self.assertEqual(await self._poll(60), [])
+        self.read.side_effect = None
+        records = (_record("7", 10), _record("8", 50))
+        self.assertEqual(await self._poll(90, *records), ["8"])
+
+    async def test_a_station_clock_running_ahead_only_delays(self):
+        self.assertEqual(await self._poll(30, _record("7", 40)), [])
+        self.assertEqual(await self._poll(60, _record("7", 40)), ["7"])
+
+    async def test_ignores_a_recording_without_a_usable_time(self):
+        for change in ({"timeZone": None}, {"startTime": None}, {"startTime": "x"}):
+            self.assertEqual(await self._poll(30, {**_record("7", 10), **change}), [])
+
+    async def test_client_returns_the_records(self):
+        client = Mock(rpc=AsyncMock(return_value={"records": [_record("7", 10)]}))
+        records = await EufySdkApiClient.person_history(client, CAM)
+        self.assertEqual(records, [_record("7", 10)])
+        client.rpc.assert_awaited_once_with("device.personHistory", sn=CAM)

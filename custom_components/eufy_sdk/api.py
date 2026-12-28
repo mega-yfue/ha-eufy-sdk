@@ -455,18 +455,10 @@ class EufySdkApiClient:
             self._property_cache[sn] = (signature, reply)
             return reply
 
-    async def person_history(self, sn: str) -> tuple[int, list[dict]]:
-        """Return camera records scoped to the current bridge connection."""
-        generation = self._metadata_generation
-        reply = await self.rpc("device.personHistory", sn=sn)
-        self._check_metadata_generation(generation, "person history")
-        records = reply.get("records")
-        if not isinstance(records, list) or not all(
-            isinstance(r, dict) for r in records
-        ):
-            msg = "Invalid person history"
-            raise EufySdkApiClientError(msg)
-        return generation, records
+    async def person_history(self, sn: str) -> list[dict[str, Any]]:
+        """Return the people a station recognised in a camera's recordings today."""
+        # Each: {recordId, startTime, timeZone, personName?}, in the station's time.
+        return (await self.rpc("device.personHistory", sn=sn)).get("records") or []
 
     async def get_config(self) -> dict[str, Any]:
         """Return the bridge's runtime config (currently {pollMs})."""
