@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from custom_components.eufy_sdk import event
 
-CAM = "T8E00EXAMPLE0001"
+CAM = "T8P10EXAMPLE0001"
 NOW = datetime(2026, 1, 3, 10, 11, 40, tzinfo=UTC)
 
 
@@ -16,19 +16,30 @@ class HistoryTests(unittest.IsolatedAsyncioTestCase):
         coordinator.data = {
             "hub": {"name": "NVR", "model": "T8N00", "category": "station"},
             CAM: {
-                "name": "PoE Cam S4",
-                "model": "T8E00",
+                "name": "PoE Cam E41",
+                "model": "T8P10",
+                "personHistory": True,
                 "category": "camera",
                 "stationSn": "hub",
                 "capabilities": ["person_detection"],
             },
             "other": {"model": "T8E00", "stationSn": "other-hub"},
         }
+        for key, capability in (("absent", None), ("off", False), ("string", "true")):
+            dev = {**coordinator.data[CAM], "model": "T8E00"}
+            dev.pop("personHistory")
+            if capability is not None:
+                dev["personHistory"] = capability
+            coordinator.data[key] = dev
         added = []
         coordinator.config_entry.runtime_data.coordinator = coordinator
         await event.async_setup_entry(Mock(), coordinator.config_entry, added.extend)
         matches = [e for e in added if e.unique_id == f"{CAM}_recorded_person"]
         self.assertEqual(len(matches), 1)
+        self.assertEqual(
+            [e for e in added if isinstance(e, event.EufySdkRecordedPersonEvent)],
+            matches,
+        )
         self.entity = matches[0]
         self.entity.async_write_ha_state = Mock()
         self.entity._trigger_event = Mock()

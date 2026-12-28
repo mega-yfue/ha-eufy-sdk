@@ -46,8 +46,7 @@ async def async_setup_entry(
     entities: list[EventEntity] = []
     for sn, dev in coordinator.data.items():
         caps = set(dev.get("capabilities", []))
-        station = coordinator.data.get(dev.get("stationSn"), {})
-        if dev.get("model") in {"T8E00", "T8P00"} and station.get("model") == "T8N00":
+        if dev.get("personHistory") is True:
             entities.append(EufySdkRecordedPersonEvent(coordinator, sn))
         if "doorbell" in caps:
             entities.append(EufySdkDoorbellEvent(coordinator, sn))

@@ -183,8 +183,8 @@ that a snapshot is a fresh physical device confirmation.
 
 ## Recognized person in recording
 
-For T8E00 and T8P00 cameras on a T8N00, enable `EUFY_NVR_PERSON_HISTORY=1` on a
-compatible Docker bridge (SDK 0.7.0 or later with the person-history command).
+Enable `EUFY_NVR_PERSON_HISTORY=1` on a compatible Docker bridge. Home Assistant
+creates the entity for cameras whose bridge reports `personHistory: true`.
 The official add-on also needs an option to enable this feature
 ([add-on #102](https://github.com/mega-yfue/ha-eufy-sdk-addon/pull/102)).
 Then enable **Recognized person in recording** for each
