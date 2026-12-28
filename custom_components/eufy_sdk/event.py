@@ -31,6 +31,8 @@ from .pushmap import (
 SCAN_INTERVAL = timedelta(seconds=30)
 # A name is stored some time after its recording starts; older ones are past visits.
 RECORDING_MAX_AGE = timedelta(seconds=90)
+# Further ahead of our clock, a recording is skipped rather than reported hours late.
+CLOCK_SKEW_MAX = timedelta(minutes=2)
 
 if TYPE_CHECKING:
     from homeassistant.core import Event, HomeAssistant
@@ -80,6 +82,7 @@ class EufySdkRecordedPersonEvent(EufySdkDeviceEntity, EventEntity):
         self._attr_unique_id = f"{sn}_recorded_person"
         self._since = dt_util.utcnow()
         self._reported: dict[str, datetime] = {}
+        self._clock_warned = False
 
     @property
     def should_poll(self) -> bool:
@@ -95,6 +98,7 @@ class EufySdkRecordedPersonEvent(EufySdkDeviceEntity, EventEntity):
             return
         now = dt_util.utcnow()
         since = max(self._since, now - RECORDING_MAX_AGE)
+        latest = now + CLOCK_SKEW_MAX
         self._reported = {k: at for k, at in self._reported.items() if at >= since}
         named = [
             (at, record["recordId"], record["personName"])
@@ -102,10 +106,13 @@ class EufySdkRecordedPersonEvent(EufySdkDeviceEntity, EventEntity):
             if record.get("personName") and (at := _recorded_at(record))
         ]
         for at, record_id, name in sorted(named):
-            # A station clock running ahead: wait until ours has caught up.
-            if not since <= at <= now or record_id in self._reported:
+            # A station clock slightly ahead: wait until ours has caught up.
+            if at < since or record_id in self._reported or now < at <= latest:
                 continue
             self._reported[record_id] = at
+            if at > latest:
+                self._warn_clock(at - now)
+                continue
             self._trigger_event(
                 "recognized",
                 {
@@ -115,6 +122,17 @@ class EufySdkRecordedPersonEvent(EufySdkDeviceEntity, EventEntity):
                 },
             )
             self.async_write_ha_state()
+
+    def _warn_clock(self, ahead: timedelta) -> None:
+        """Say once that recordings are skipped because the station's clock is wrong."""
+        if not self._clock_warned:
+            LOGGER.warning(
+                "Recordings of %s are dated %s ahead, so recognized persons are not "
+                "reported. Check the station's clock and time zone",
+                self._sn,
+                ahead,
+            )
+        self._clock_warned = True
 
 
 def _recorded_at(record: dict) -> datetime | None:

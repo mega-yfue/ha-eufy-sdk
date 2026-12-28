@@ -98,6 +98,13 @@ class RecordedPersonTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self._poll(30, _record("7", 40)), [])
         self.assertEqual(await self._poll(60, _record("7", 40)), ["7"])
 
+    async def test_a_station_clock_far_ahead_is_logged_once_and_never_fires_late(self):
+        with self.assertLogs(event.LOGGER, "WARNING") as logs:
+            self.assertEqual(await self._poll(0, _record("7", 121)), [])
+            self.assertEqual(await self._poll(30, _record("8", 3600)), [])
+        self.assertEqual(len(logs.output), 1)
+        self.assertEqual(await self._poll(130, _record("7", 121)), [])
+
     async def test_ignores_a_recording_without_a_usable_time(self):
         for change in ({"timeZone": None}, {"startTime": None}, {"startTime": "x"}):
             self.assertEqual(await self._poll(30, {**_record("7", 10), **change}), [])
