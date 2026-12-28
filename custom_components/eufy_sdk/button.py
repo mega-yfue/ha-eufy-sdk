@@ -278,4 +278,4 @@ class EufySdkGotoPresetButton(_EufySdkPresetButton):
                 translation_key="preset_empty",
                 translation_placeholders={"slot": str(slot)},
             )
-        await super().async_press()
+        await presets.async_goto(self.client, self._sn, slot)

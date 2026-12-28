@@ -18,21 +18,23 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from .api import EufySdkApiClientError
 from .const import LOGGER, PRESET_SLOTS
 
 if TYPE_CHECKING:
     from .api import EufySdkApiClient
     from .data import EufySdkConfigEntry
 
-# Moving to a stored position is `preset.preview`, NOT `preset.goto`. Verified on
-# hardware: `goto` (wire 6032) reports success and the camera does not move. The
-# SDK's own docs explain why — that frame is byte-identical to the save frame, and
-# the camera reads it as "store here". `preview` (6035) is a distinct command, the
-# one the app uses to swing the camera onto a preset, and it does move it.
+# Moving to a stored position is wire 6035. Up to eufy-sdk 0.7.0 that is
+# `preset.preview`, and `preset.goto` sends 6032, the frame that SAVES a preset: it
+# overwrites the slot with wherever the camera is pointing. eufy-sdk 0.8.0 moved 6035
+# into `goto` and dropped `preview`. So `preview` is always asked first, and `goto`
+# only once the bridge has answered that it has no `preview`.
 # Saving is deliberately absent: presets are created in the eufy app, where you can
 # frame the shot while watching it. The SDK does expose a save verb, but it was never
 # seen to work here, and a control that quietly does nothing is worse than none.
-ACTION_GOTO = "preset.preview"
+ACTION_PREVIEW = "preset.preview"
+ACTION_GOTO = "preset.goto"
 
 
 @dataclass(frozen=True)
@@ -122,6 +124,18 @@ def slots_for(entry: EufySdkConfigEntry, sn: str) -> list[PresetSlot]:
 def remember(entry: EufySdkConfigEntry, sn: str, slots: list[PresetSlot]) -> None:
     """Record slots restored from a previous run, so a cold start is not blind."""
     entry.runtime_data.preset_slots[sn] = slots
+
+
+async def async_goto(client: EufySdkApiClient, sn: str, slot: int) -> None:
+    """Move the camera to a stored slot, with whichever verb the bridge has."""
+    try:
+        await client.action(sn, ACTION_PREVIEW, slot)
+    except EufySdkApiClientError as err:
+        # Only this refusal proves the SDK is one whose `goto` moves. After any other
+        # failure (a timeout, say) `goto` could overwrite the preset, so it is raised.
+        if f"no action '{ACTION_PREVIEW}'" not in str(err):
+            raise
+        await client.action(sn, ACTION_GOTO, slot)
 
 
 def as_dicts(slots: list[PresetSlot]) -> list[dict[str, Any]]:
