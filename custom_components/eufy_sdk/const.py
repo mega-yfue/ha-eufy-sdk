@@ -59,6 +59,9 @@ PRESET_SLOTS = 8
 # Where the preset select keeps the slots it last read, so they survive a restart.
 ATTR_SLOTS = "slots"
 
+# Where the quick-response select keeps the responses it last read, for a restart.
+ATTR_RESPONSES = "responses"
+
 # How long to leave between re-reads of a camera's preset slots. Reading is P2P and
 # only happens while the camera is already awake for some other reason, so this is
 # not a poll — it just stops a long live view from re-asking on every refresh. Long
