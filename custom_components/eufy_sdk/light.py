@@ -146,7 +146,9 @@ class EufySdkCameraLight(EufySdkPropertyEntity, LightEntity):
         Set the camera's motion-activated light: on/off, brightness 1-100, seconds lit.
 
         The whole setting is sent every time, so fields left out go back to their
-        defaults (brightness 50, 30 s) rather than keeping what the eufy app set.
+        defaults (brightness 50, 30 s) rather than keeping what the eufy app set. The
+        SDK sends only the fields the camera's own setting uses: brightness is dropped
+        on cameras whose motion-light setting has none.
         """
         record = self.coordinator.data.get(self._sn)
         if not has_action(record, "light", ACTION_AUTO_SPOTLIGHT):

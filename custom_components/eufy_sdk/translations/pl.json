@@ -326,7 +326,7 @@
   "services": {
     "set_motion_activated_light": {
       "name": "Ustaw światło aktywowane ruchem",
-      "description": "Włącz lub wyłącz światło kamery aktywowane ruchem oraz ustaw jego jasność i czas świecenia. Kamera przyjmuje całe ustawienie naraz i nigdy go nie odsyła, więc pominięte pola wracają do wartości domyślnych.",
+      "description": "Włącz lub wyłącz światło kamery aktywowane ruchem i ustaw, jak długo świeci. Kamera przyjmuje całe ustawienie naraz i nigdy go nie odsyła, więc pominięte pola wracają do wartości domyślnych. Wysyłane są tylko pola, których używa ustawienie kamery.",
       "fields": {
         "enabled": {
           "name": "Włączone",
@@ -334,7 +334,7 @@
         },
         "brightness": {
           "name": "Jasność",
-          "description": "Jasność światła po włączeniu przez ruch."
+          "description": "Jasność światła po włączeniu przez ruch. Używana tylko przez kamery, których ustawienie światła aktywowanego ruchem ją obejmuje; większość bierze jasność z własnej regulacji jasności światła."
         },
         "duration": {
           "name": "Czas świecenia",
