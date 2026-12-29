@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, ClassVar
 
+import voluptuous as vol
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_EFFECT,
@@ -25,14 +26,18 @@ from homeassistant.components.light import (
     LightEntityFeature,
 )
 from homeassistant.core import callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.event import async_call_later
 
-from .const import LOGGER
+from .const import DOMAIN, LOGGER
 from .entity import (
     POST_WRITE_REFRESH_SECS,
     EufySdkDeviceEntity,
     EufySdkPropertyEntity,
     classify,
+    has_action,
     has_capability,
 )
 
@@ -55,6 +60,23 @@ LIGHT_HIDDEN_PROPS = frozenset(
     {"lightEffectId", "lightCloudEffectId", "lightEffectMode"}
 )
 
+# The motion-activated light: the camera's light comes on when it detects motion.
+# The device takes the whole setting in one write and never reports it back, so the
+# service sets every field each time and no entity shows its state.
+SERVICE_SET_MOTION_ACTIVATED_LIGHT = "set_motion_activated_light"
+ACTION_AUTO_SPOTLIGHT = "setAutoSpotlight"
+ATTR_ENABLED = "enabled"
+ATTR_DURATION = "duration"
+MOTION_LIGHT_SCHEMA = {
+    vol.Required(ATTR_ENABLED): cv.boolean,
+    vol.Optional(ATTR_BRIGHTNESS, default=50): vol.All(
+        vol.Coerce(int), vol.Range(min=1, max=100)
+    ),
+    vol.Optional(ATTR_DURATION, default=30): vol.All(
+        vol.Coerce(int), vol.Range(min=1, max=900)
+    ),
+}
+
 
 async def async_setup_entry(
     hass: HomeAssistant,  # noqa: ARG001
@@ -63,6 +85,11 @@ async def async_setup_entry(
 ) -> None:
     """Create camera on/off lights and lights with the `smart_light` capability."""
     coordinator = entry.runtime_data.coordinator
+    entity_platform.async_get_current_platform().async_register_entity_service(
+        SERVICE_SET_MOTION_ACTIVATED_LIGHT,
+        MOTION_LIGHT_SCHEMA,
+        "async_set_motion_activated_light",
+    )
     async_add_entities(
         EufySdkCameraLight(coordinator, sn, spec)
         for sn, dev in coordinator.data.items()
@@ -111,6 +138,29 @@ class EufySdkCameraLight(EufySdkPropertyEntity, LightEntity):
     async def async_turn_off(self, **_: Any) -> None:
         """Turn the camera light off."""
         await self.write(value=False)
+
+    async def async_set_motion_activated_light(
+        self, *, enabled: bool, brightness: int, duration: int
+    ) -> None:
+        """
+        Set the camera's motion-activated light: on/off, brightness 1-100, seconds lit.
+
+        The whole setting is sent every time, so fields left out go back to their
+        defaults (brightness 50, 30 s) rather than keeping what the eufy app set.
+        """
+        record = self.coordinator.data.get(self._sn)
+        if not has_action(record, "light", ACTION_AUTO_SPOTLIGHT):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="motion_light_unsupported",
+                translation_placeholders={"entity_id": self.entity_id},
+            )
+        await self.client.action(
+            self._sn,
+            ACTION_AUTO_SPOTLIGHT,
+            enabled,
+            {"brightness": brightness, "time": duration},
+        )
 
 
 class EufySdkSmartLight(EufySdkDeviceEntity, LightEntity):

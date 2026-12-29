@@ -54,7 +54,9 @@
         "name": "Recognized person in recording",
         "state_attributes": {
           "event_type": {
-            "state": { "recognized": "Recognized" }
+            "state": {
+              "recognized": "Recognized"
+            }
           }
         }
       },
@@ -257,6 +259,9 @@
     },
     "preset_empty": {
       "message": "Preset {slot} has no stored position. Save one there from the eufy app first."
+    },
+    "motion_light_unsupported": {
+      "message": "{entity_id} can't set a motion-activated light: the bridge offers no setAutoSpotlight for this camera."
     }
   },
   "device_automation": {
@@ -309,6 +314,26 @@
       "options": {
         "default": "Default output",
         "1080p": "Full HD (1080p)"
+      }
+    }
+  },
+  "services": {
+    "set_motion_activated_light": {
+      "name": "Set motion-activated light",
+      "description": "Turn the camera's motion-activated light on or off and set its brightness and how long it stays lit. The camera takes the whole setting at once and never reports it back, so fields left out go back to their defaults.",
+      "fields": {
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether the light comes on when the camera detects motion."
+        },
+        "brightness": {
+          "name": "Brightness",
+          "description": "Brightness of the light when motion turns it on."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long the light stays on after motion, in seconds."
+        }
       }
     }
   }

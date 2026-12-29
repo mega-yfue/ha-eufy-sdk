@@ -54,7 +54,9 @@
         "name": "Rozpoznana osoba na nagraniu",
         "state_attributes": {
           "event_type": {
-            "state": { "recognized": "Rozpoznano" }
+            "state": {
+              "recognized": "Rozpoznano"
+            }
           }
         }
       },
@@ -257,6 +259,9 @@
     },
     "preset_empty": {
       "message": "Zapisana pozycja {slot} jest pusta. Najpierw zapisz w niej położenie w aplikacji eufy."
+    },
+    "motion_light_unsupported": {
+      "message": "{entity_id} nie może ustawić światła aktywowanego ruchem: most nie udostępnia setAutoSpotlight dla tej kamery."
     }
   },
   "device_automation": {
@@ -309,6 +314,26 @@
       "options": {
         "default": "Domyślna rozdzielczość",
         "1080p": "Full HD (1080p)"
+      }
+    }
+  },
+  "services": {
+    "set_motion_activated_light": {
+      "name": "Ustaw światło aktywowane ruchem",
+      "description": "Włącz lub wyłącz światło kamery aktywowane ruchem oraz ustaw jego jasność i czas świecenia. Kamera przyjmuje całe ustawienie naraz i nigdy go nie odsyła, więc pominięte pola wracają do wartości domyślnych.",
+      "fields": {
+        "enabled": {
+          "name": "Włączone",
+          "description": "Czy światło ma się włączać, gdy kamera wykryje ruch."
+        },
+        "brightness": {
+          "name": "Jasność",
+          "description": "Jasność światła po włączeniu przez ruch."
+        },
+        "duration": {
+          "name": "Czas świecenia",
+          "description": "Jak długo światło świeci po wykryciu ruchu, w sekundach."
+        }
       }
     }
   }

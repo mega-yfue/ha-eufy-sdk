@@ -1,0 +1,24 @@
+set_motion_activated_light:
+  target:
+    entity:
+      integration: eufy_sdk
+      domain: light
+  fields:
+    enabled:
+      required: true
+      selector:
+        boolean:
+    brightness:
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 100
+          unit_of_measurement: "%"
+    duration:
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 900
+          unit_of_measurement: s
