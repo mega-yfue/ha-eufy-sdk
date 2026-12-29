@@ -31,6 +31,9 @@ class EufySdkData:
     selected_preset: dict[str, int] = field(default_factory=dict)
     # Local snapshot policy per camera; absent means the bridge's configured behavior.
     snapshot_policy: dict[str, str] = field(default_factory=dict)
+    # Battery cameras whose live view is converted to H.264 ({sn: on}), set by the
+    # "Convert live view to H.264" switch.
+    h264_live: dict[str, bool] = field(default_factory=dict)
     # Slots as each camera last reported them ({sn: [PresetSlot, …]}), read over P2P so
     # only present once the camera has been awake to answer. Empty means "not asked
     # yet", never "no presets" — see presets.py.

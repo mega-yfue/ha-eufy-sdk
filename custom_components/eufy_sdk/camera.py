@@ -60,25 +60,34 @@ async def async_setup_entry(
     )
 
 
+H264_DEFAULT_WIDTH = 1280
+H264_DEFAULT_MAXRATE_KBPS = 1500
+
+
 def _h264_source(feed: str, transcode: object) -> str:
     """
-    Return ``feed`` as go2rtc should read it: as is, or converted to H.264.
+    Return ``feed`` converted to H.264, as an ``ffmpeg:`` source for go2rtc.
 
-    ``transcode`` is the summary's ``transcodeH264`` ({width, maxrateKbps}): present,
-    the feed is converted the way the bridge converts its restream, scaled to
-    ``width`` (``None`` keeps the camera's size) with ``maxrateKbps`` as the bitrate
-    cap and a buffer of two thirds of it.
+    ``transcode`` is the summary's ``transcodeH264`` ({width, maxrateKbps}) where the
+    bridge lists the camera, so the feed is converted the way the bridge converts its
+    restream: scaled to ``width`` (``None`` keeps the camera's size) with
+    ``maxrateKbps`` as the bitrate cap and a buffer of two thirds of it. Where the
+    bridge lists nothing, the bridge's own defaults apply (1280 wide, 1500 kbit/s).
     """
-    if not isinstance(transcode, dict):
-        return feed
+    settings = transcode if isinstance(transcode, dict) else {}
     source = f"ffmpeg:{feed}#video=h264"
-    width = transcode.get("width")
+    width = settings.get("width", H264_DEFAULT_WIDTH)
     if isinstance(width, int) and width > 0:
         source += f"#width={width}#height=-2"
-    rate = transcode.get("maxrateKbps")
+    rate = settings.get("maxrateKbps", H264_DEFAULT_MAXRATE_KBPS)
     if isinstance(rate, int) and rate > 0:
         source += f"#raw=-maxrate {rate}k -bufsize {round(rate * 2 / 3)}k"
     return source
+
+
+def h264_live_default(record: dict | None) -> bool:
+    """Whether a camera's live view starts converted: the bridge lists it."""
+    return isinstance((record or {}).get("transcodeH264"), dict)
 
 
 class EufySdkCamera(CoordinatorEntity["EufySdkDataUpdateCoordinator"], Camera):
@@ -203,16 +212,25 @@ class EufySdkCamera(CoordinatorEntity["EufySdkDataUpdateCoordinator"], Camera):
         DESCRIBE deadline to miss while the camera wakes (ha-eufy-sdk#153). A bridge
         that does not send the field keeps that direct feed.
 
-        That feed carries the camera's own codec. For a camera listed in the bridge's
-        TRANSCODE_H264 (``transcodeH264`` in its summary), go2rtc converts it to H.264
-        with the bridge's width and bitrate cap, so browsers that cannot decode H.265
-        play it too (ha-eufy-sdk#170). The restream is converted by the bridge already.
+        That feed carries the camera's own codec. With the camera's "Convert live view
+        to H.264" switch on (on by default where the bridge lists it in TRANSCODE_H264),
+        go2rtc converts it to H.264, so browsers that cannot decode H.265 play it too
+        (ha-eufy-sdk#170). The restream is converted by the bridge already.
         """
         record = self.coordinator.data.get(self._sn)
         if on_battery_power(record) and not self._restream_audio():
             feed = f"http://{self._host}:{self._port}{self._stream_path}"
+            if not self._h264_live(record):
+                return feed
             return _h264_source(feed, (record or {}).get("transcodeH264"))
         return f"rtsp://{self._host}:{self._rtsp_port}/{self._stream_id}"
+
+    def _h264_live(self, record: dict | None) -> bool:
+        """Return the switch's choice for this camera, else the bridge's listing."""
+        chosen = getattr(
+            self.coordinator.config_entry.runtime_data, "h264_live", {}
+        ).get(self._sn)
+        return chosen if isinstance(chosen, bool) else h264_live_default(record)
 
     async def async_create_stream(self) -> Stream | None:
         """

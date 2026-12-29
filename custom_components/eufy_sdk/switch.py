@@ -7,9 +7,12 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from .bespoke import BITFIELD_SWITCHES
+from .camera import h264_live_default
 from .entity import (
+    EufySdkDeviceEntity,
     EufySdkPropertyEntity,
     EufySolixEntity,
     classify,
@@ -19,6 +22,7 @@ from .entity import (
 )
 from .light import LIGHT_OWNED_PROPS
 from .lock import LOCK_OWNED_PROPS
+from .preload import on_battery_power
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -62,6 +66,13 @@ async def async_setup_entry(
                     for key, bit in bf["bits"].items()
                 )
 
+    # A battery camera's live view, converted to H.264 for browsers without H.265.
+    entities.extend(
+        EufyH264LiveSwitch(coordinator, sn)
+        for sn, dev in coordinator.data.items()
+        if dev.get("stream") and on_battery_power(dev)
+    )
+
     # Anker Solix (separate account): a Solarbank's ambient light — a standalone switch
     # that reflects the device state (ambientLightOn, decoded from the ff09 telemetry).
     entities.extend(
@@ -70,6 +81,54 @@ async def async_setup_entry(
     )
 
     async_add_entities(entities)
+
+
+class EufyH264LiveSwitch(EufySdkDeviceEntity, SwitchEntity, RestoreEntity):
+    """
+    Convert this battery camera's live view to H.264 in Home Assistant's go2rtc.
+
+    A setting of this integration, never sent to the camera: on, the camera entity
+    hands go2rtc its feed as an ``ffmpeg:`` source encoding H.264, which every browser
+    plays; the Home Assistant host pays the encode while someone watches. Takes effect
+    on the next live view. Starts on where the bridge lists the camera in
+    TRANSCODE_H264, otherwise off.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:video-switch"
+    _attr_translation_key = "h264_live"
+
+    def __init__(self, coordinator: EufySdkDataUpdateCoordinator, sn: str) -> None:
+        """Bind to one battery camera."""
+        super().__init__(coordinator, sn)
+        self._attr_unique_id = f"{sn}_h264_live"
+        self._attr_is_on = h264_live_default(coordinator.data.get(sn))
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last choice, else start from the bridge's listing."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in ("on", "off"):
+            self._attr_is_on = last.state == "on"
+        self._publish()
+
+    async def async_turn_on(self, **_: Any) -> None:
+        """Convert the next live view."""
+        self._attr_is_on = True
+        self._publish()
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **_: Any) -> None:
+        """Pass the camera's own codec through again."""
+        self._attr_is_on = False
+        self._publish()
+        self.async_write_ha_state()
+
+    def _publish(self) -> None:
+        """Make the choice available to this entry's camera entity."""
+        self.coordinator.config_entry.runtime_data.h264_live[self._sn] = bool(
+            self._attr_is_on
+        )
 
 
 class EufySolixLightSwitch(EufySolixEntity, SwitchEntity):

@@ -178,6 +178,9 @@
       },
       "detect_other_motions": {
         "name": "Wykrywaj pozostały ruch"
+      },
+      "h264_live": {
+        "name": "Konwertuj podgląd na żywo do H.264"
       }
     }
   },
