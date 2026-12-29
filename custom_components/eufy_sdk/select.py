@@ -12,12 +12,13 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import presets
-from .const import ATTR_SLOTS, SLOT_REREAD_SECS
+from .const import ATTR_SLOTS, EVENT_TYPE, SLOT_REREAD_SECS
 from .entity import (
     EufySdkDeviceEntity,
     EufySdkPropertyEntity,
     EufySolixEntity,
     classify,
+    has_action,
     has_capability,
     remove_stale_solix_entities,
     solix_devices_with,
@@ -92,6 +93,25 @@ async def async_setup_entry(
         if dev.get("stream")
     )
     async_add_entities(entities)
+
+    # A zoom select for each camera whose `ptz` lists `zoom`, including one that only
+    # starts listing it later (a camera that was in its split view at startup).
+    zoomable: set[str] = set()
+
+    @callback
+    def _add_zoom() -> None:
+        new = [
+            sn
+            for sn, dev in (coordinator.data or {}).items()
+            if sn not in zoomable and has_action(dev, "ptz", "zoom")
+        ]
+        if not new:
+            return
+        zoomable.update(new)
+        async_add_entities(EufySdkZoomSelect(coordinator, sn) for sn in new)
+
+    _add_zoom()
+    entry.async_on_unload(coordinator.async_add_listener(_add_zoom))
 
 
 class EufySdkSelect(EufySdkPropertyEntity, SelectEntity):
@@ -345,3 +365,55 @@ def _slot_in(label: str | None) -> int | None:
         return None
     head = label.split(" ", 1)[0]
     return int(head) if head.isdigit() else None
+
+
+ZOOM_LEVELS: dict[str, int] = {"1x": 1, "2x": 2, "3x": 3}
+
+
+class EufySdkZoomSelect(EufySdkDeviceEntity, SelectEntity):
+    """
+    A pan/tilt camera's digital zoom, 1x (the wide view) to 3x.
+
+    Usable while the bridge lists `zoom` among the camera's `ptz` actions: a camera
+    with a single and a split view offers it in single view only, as the app does.
+    The level shown is the one the camera last reported (`ptzNotify` of kind `zoom`).
+    """
+
+    _attr_icon = "mdi:magnify-plus-outline"
+    _attr_translation_key = "zoom"
+    _attr_options: ClassVar[list[str]] = list(ZOOM_LEVELS)
+
+    def __init__(self, coordinator: EufySdkDataUpdateCoordinator, sn: str) -> None:
+        """Bind to a camera whose ptz actions include zoom."""
+        super().__init__(coordinator, sn)
+        self._attr_unique_id = f"{sn}_zoom"
+        self._attr_current_option = None
+
+    @property
+    def available(self) -> bool:
+        """Offered while the camera lists zoom (not in its split view)."""
+        return super().available and has_action(self.device, "ptz", "zoom")
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the level the camera reports."""
+        await super().async_added_to_hass()
+        self.async_on_remove(self.hass.bus.async_listen(EVENT_TYPE, self._on_event))
+
+    @callback
+    def _on_event(self, event: Any) -> None:
+        data = event.data
+        if data.get("deviceSn") != self._sn or data.get("event") != "ptzNotify":
+            return
+        if data.get("kind") != "zoom":
+            return
+        level = (data.get("payload") or {}).get("dstZoom")
+        option = next((o for o, v in ZOOM_LEVELS.items() if v == level), None)
+        if option is not None:
+            self._attr_current_option = option
+            self.async_write_ha_state()
+
+    async def async_select_option(self, option: str) -> None:
+        """Zoom to `option`; the camera's report confirms it."""
+        await self.client.action(self._sn, "zoom", ZOOM_LEVELS[option])
+        self._attr_current_option = option
+        self.async_write_ha_state()
