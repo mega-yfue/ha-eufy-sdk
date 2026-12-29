@@ -12,8 +12,8 @@ from __future__ import annotations
 # Bitfield properties we know how to split into per-bit switches.
 # Shape: {property: {"base": ..., "bits": {translation_key: mask}}}.
 # Bit keys are translation keys used to name the generated per-bit entities.
-# `base` is only a fallback before the device reports a current mask.
-# Once state is known, writes preserve that mask and only change the selected bit.
+# A write sends the reported mask with only the selected bit changed; with no
+# reported mask the switch refuses rather than guess one.
 # Different models can carry different enable/vendor bits in the same property.
 BITFIELD_SWITCHES: dict[str, dict] = {
     "aiDetectType": {
@@ -23,6 +23,9 @@ BITFIELD_SWITCHES: dict[str, dict] = {
             "detect_vehicle": 0x4,
             "detect_pet": 0x8,
             "face_recognition": 0x1,
+            # The app's "All motions" detection type: on, the camera also records
+            # motion it doesn't classify; off is its "Humans only".
+            "detect_other_motions": 0x8000,
         },
     },
 }

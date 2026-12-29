@@ -175,6 +175,9 @@
       },
       "face_recognition": {
         "name": "Rozpoznawanie twarzy"
+      },
+      "detect_other_motions": {
+        "name": "Wykrywaj pozostały ruch"
       }
     }
   },

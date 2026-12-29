@@ -175,6 +175,9 @@
       },
       "face_recognition": {
         "name": "Face recognition"
+      },
+      "detect_other_motions": {
+        "name": "Detect all other motions"
       }
     }
   },

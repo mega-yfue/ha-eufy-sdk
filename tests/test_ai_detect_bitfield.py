@@ -101,6 +101,7 @@ class AiDetectBitfieldTests(unittest.IsolatedAsyncioTestCase):
                 "detect_human": True,
                 "detect_vehicle": False,
                 "detect_pet": True,
+                "detect_other_motions": False,
             },
         )
 
@@ -115,6 +116,20 @@ class AiDetectBitfieldTests(unittest.IsolatedAsyncioTestCase):
         vehicle.write.assert_awaited_once_with(MASK | 0x4)
         await pet.async_turn_off()
         pet.write.assert_awaited_once_with(MASK & ~0x8)
+
+    async def test_all_other_motions_is_bit_0x8000(self):
+        # The app's "All motions" sets 0x8000 over "Humans only": 0x3000F -> 0x3800F.
+        device = deepcopy(DEVICE)
+        device["decodedState"]["motion"]["aiDetectType"] = 0x3800F
+        device["state"]["aiDetectType"] = 0x3800F
+        switches = {
+            e._attr_translation_key: e for e in await _switches(device, METADATA)
+        }
+        other = switches["detect_other_motions"]
+        self.assertTrue(other.is_on)
+        other.write = AsyncMock()
+        await other.async_turn_off()
+        other.write.assert_awaited_once_with(0x3000F)
 
     async def test_device_without_the_read_gets_no_bit_switches(self):
         # A camera that never reported 1298 has no installed getter, so no read.
