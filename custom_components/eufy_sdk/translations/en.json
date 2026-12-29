@@ -326,7 +326,7 @@
   "services": {
     "set_motion_activated_light": {
       "name": "Set motion-activated light",
-      "description": "Turn the camera's motion-activated light on or off and set how long it stays lit. The camera takes the whole setting at once and never reports it back, so fields left out go back to their defaults. Only the fields the camera's own setting uses are sent.",
+      "description": "Turn the camera's motion-activated light on or off and set its brightness and how long it stays lit. The camera takes the whole setting at once and never reports it back, so fields left out go back to their defaults.",
       "fields": {
         "enabled": {
           "name": "Enabled",
@@ -334,7 +334,7 @@
         },
         "brightness": {
           "name": "Brightness",
-          "description": "Brightness of the light when motion turns it on. Only used by cameras whose motion-light setting includes it; most take their brightness from the light's own brightness control instead."
+          "description": "Brightness of the light when motion turns it on."
         },
         "duration": {
           "name": "Duration",
