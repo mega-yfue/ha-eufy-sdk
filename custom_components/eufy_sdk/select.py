@@ -119,8 +119,14 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(_add_zoom))
 
 
-class EufySdkSelect(EufySdkPropertyEntity, SelectEntity):
-    """A writable enum property as a select — options are the enum labels."""
+class EufySdkSelect(EufySdkPropertyEntity, SelectEntity, RestoreEntity):
+    """
+    A writable enum property as a select — options are the enum labels.
+
+    A write-only setting (the device never reports it, e.g. a recording quality kept
+    off the params) shows the option Home Assistant last chose, flagged as assumed and
+    kept across restarts.
+    """
 
     _attr_entity_category = EntityCategory.CONFIG
 
@@ -136,6 +142,18 @@ class EufySdkSelect(EufySdkPropertyEntity, SelectEntity):
         self._label_by_raw = {str(k): str(v) for k, v in spec["enumValues"].items()}
         self._raw_by_label = {v: k for k, v in self._label_by_raw.items()}
         self._attr_options = list(self._label_by_raw.values())
+        if self.write_only:
+            self._attr_assumed_state = True
+
+    async def async_added_to_hass(self) -> None:
+        """Restore a write-only setting's last chosen option: nothing reads it back."""
+        await super().async_added_to_hass()
+        if not self.write_only or self._assumed_value is not None:
+            return
+        last = await self.async_get_last_state()
+        raw = self._raw_by_label.get(last.state) if last is not None else None
+        if raw is not None:
+            self._assumed_value = int(raw) if raw.lstrip("-").isdigit() else raw
 
     @property
     def current_option(self) -> str | None:
