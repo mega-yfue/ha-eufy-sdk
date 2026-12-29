@@ -41,6 +41,8 @@ if TYPE_CHECKING:
 
 # Infer a device_class from the property name (substring match, first hit wins).
 _DEVICE_CLASS_BY_NAME: list[tuple[str, BinarySensorDeviceClass]] = [
+    ("leak", BinarySensorDeviceClass.MOISTURE),
+    ("lowtemperature", BinarySensorDeviceClass.COLD),
     ("motion", BinarySensorDeviceClass.MOTION),
     ("person", BinarySensorDeviceClass.OCCUPANCY),
     ("contact", BinarySensorDeviceClass.OPENING),
