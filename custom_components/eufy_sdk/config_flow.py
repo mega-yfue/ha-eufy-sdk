@@ -16,6 +16,7 @@ from .api import (
     EufySdkApiClientError,
 )
 from .const import (
+    CONF_BATTERY_TWO_WAY_AUDIO,
     CONF_GO2RTC_RTSP_PORT,
     CONF_HOST,
     CONF_LIVE_OUTPUT_RESOLUTION,
@@ -528,6 +529,12 @@ class EufySdkOptionsFlow(config_entries.OptionsFlowWithReload):
                             translation_key="live_output_resolution",
                         )
                     ),
+                    vol.Required(
+                        CONF_BATTERY_TWO_WAY_AUDIO,
+                        default=self.config_entry.options.get(
+                            CONF_BATTERY_TWO_WAY_AUDIO, False
+                        ),
+                    ): selector.BooleanSelector(),
                     vol.Required(
                         CONF_POLL_INTERVAL, default=current_poll_interval
                     ): selector.NumberSelector(

@@ -198,6 +198,22 @@ started, and faces the station can't match to one named person, are not reported
 can report the same visit, so use one of the two per automation. Never use it to unlock
 a door.
 
+## Two-way audio
+
+Home Assistant 2026.11 and later can talk through a camera from its live view, over
+WebRTC, with the **two-way audio** preview feature turned on in **Settings → System →
+Labs**. A camera offers it when the bridge reports that it takes talkback and its live view
+reads the bridge's RTSP restream, which carries the talk channel:
+
+- **Mains cameras** that can talk get it without any setting.
+- **Battery cameras and doorbells** read the bridge's direct video feed by default, which
+  has no talk channel. Turn on **Two-way audio on battery cameras** in the integration
+  options to move the ones that can talk to the restream. Their first live view after the
+  camera sleeps can then take longer to start.
+
+A camera added after the bridge started gets the talk channel after the bridge's next
+restart.
+
 ## Live output resolution
 
 In the integration options, **Live video output resolution** selects **Default output**

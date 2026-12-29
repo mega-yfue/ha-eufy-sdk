@@ -250,11 +250,13 @@
         "data": {
           "poll_interval_minutes": "Cloud poll interval (minutes)",
           "soc_refresh_seconds": "Solarbank SOC-limit refresh (seconds)",
-          "live_output_resolution": "Live video output resolution"
+          "live_output_resolution": "Live video output resolution",
+          "battery_two_way_audio": "Two-way audio on battery cameras"
         },
         "data_description": {
           "soc_refresh_seconds": "How often HA re-reads a Solarbank's discharge/charge limits from the cloud, so an app-side change reflects on the sliders. Only applies if you have a Solarbank.",
-          "live_output_resolution": "Use Full HD on media routes that advertise it. Other cameras keep their default output. This does not change recording quality or the eufy app setting."
+          "live_output_resolution": "Use Full HD on media routes that advertise it. Other cameras keep their default output. This does not change recording quality or the eufy app setting.",
+          "battery_two_way_audio": "Let you talk through battery cameras and doorbells that support it (needs the two-way audio preview feature in Home Assistant Labs). Their live view then uses the bridge's RTSP restream, which carries the talk channel, so the first view after the camera sleeps can take longer to start. Mains cameras that support talk get two-way audio without this."
         }
       }
     }

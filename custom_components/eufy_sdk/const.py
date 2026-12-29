@@ -27,6 +27,9 @@ DEFAULT_GO2RTC_RTSP_PORT = 8554
 
 CONF_LIVE_OUTPUT_RESOLUTION = "live_output_resolution"
 DEFAULT_LIVE_OUTPUT_RESOLUTION = "default"
+# Battery cameras that can talk read the bridge's RTSP restream, which carries the talk
+# backchannel, instead of its direct video-only feed.
+CONF_BATTERY_TWO_WAY_AUDIO = "battery_two_way_audio"
 
 # Options: how often the bridge polls the cloud for device state (minutes).
 # Drives both the bridge's cloud poll (config.set) and how often HA reads it.
