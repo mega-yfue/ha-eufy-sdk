@@ -157,25 +157,26 @@ class EufyBitmaskSwitch(EufySdkPropertyEntity, SwitchEntity):
         spec: dict[str, Any],
         bitdef: dict[str, Any],
     ) -> None:
-        """Bind to a single bit of the parent bitfield property ({key, bit, base})."""
+        """Bind to a single bit of the parent bitfield property ({key, bit})."""
         super().__init__(coordinator, sn, spec)
         self._bit: int = bitdef["bit"]
-        self._base: int = bitdef["base"]
         self._attr_unique_id = f"{sn}_{self._prop}_{self._bit}"
         self._attr_translation_key = bitdef["key"]
         self._attr_entity_category = EntityCategory.CONFIG
 
     def _mask(self) -> int:
         """
-        Return the current full bitmask value (falls back to the enable base).
+        Return the current full bitmask value.
 
-        Refuses when the device reports the value in a shape that isn't a bitmask
-        (a JSON object on some families): writing a bare number back would replace
-        the fields that object carries.
+        Refuses when the value is unknown: the write replaces the whole mask, so a
+        guessed one would reset every other bit. Refuses too when the device reports
+        the value in a shape that isn't a bitmask (a JSON object on some families):
+        writing a bare number back would replace the fields that object carries.
         """
         v = self.prop_value
         if v is None:
-            return self._base
+            msg = f"{self._prop} has not been reported yet; not overwriting it"
+            raise HomeAssistantError(msg)
         mask = _as_mask(v)
         if mask is None:
             msg = (

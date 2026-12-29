@@ -10,8 +10,6 @@ from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.eufy_sdk.switch import EufyBitmaskSwitch
 
-FALLBACK_BASE = 0x30000
-
 
 class TestEufyBitmaskSwitch(IsolatedAsyncioTestCase):
     """Verify that bitfield writes preserve the device's actual mask."""
@@ -24,7 +22,6 @@ class TestEufyBitmaskSwitch(IsolatedAsyncioTestCase):
         entity._sn = "camera"
         entity._prop = "aiDetectType"
         entity._bit = 0x4
-        entity._base = FALLBACK_BASE
         entity._assumed_value = None
         entity.coordinator = Mock(
             data={
@@ -48,9 +45,15 @@ class TestEufyBitmaskSwitch(IsolatedAsyncioTestCase):
             with self.subTest(reported=reported):
                 assert self._entity(reported)._mask() == expected
 
-    def test_mask_falls_back_for_absent_state(self) -> None:
-        """Absent state uses the configured fallback base."""
-        assert self._entity(None)._mask() == FALLBACK_BASE
+    async def test_an_unknown_mask_is_not_written(self) -> None:
+        """With no reported mask, a toggle refuses instead of resetting other bits."""
+        entity = self._entity(None)
+        assert entity.is_on is None
+        with pytest.raises(HomeAssistantError, match="not been reported"):
+            await entity.async_turn_on()
+        with pytest.raises(HomeAssistantError, match="not been reported"):
+            await entity.async_turn_off()
+        entity.write.assert_not_awaited()
 
     def test_a_numeric_string_is_the_mask_for_both_read_and_write(self) -> None:
         """is_on and the write agree on a mask reported as a numeric string."""
