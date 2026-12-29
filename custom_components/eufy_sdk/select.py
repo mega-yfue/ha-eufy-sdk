@@ -1,4 +1,4 @@
-"""Select platform — one select per writable enum property, plus the Preset."""
+"""Select platform — writable enum properties, Preset and Quick response."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from . import presets
-from .const import ATTR_SLOTS, EVENT_TYPE, SLOT_REREAD_SECS
+from . import presets, quick_responses
+from .const import ATTR_RESPONSES, ATTR_SLOTS, EVENT_TYPE, SLOT_REREAD_SECS
 from .entity import (
     EufySdkDeviceEntity,
     EufySdkPropertyEntity,
@@ -86,6 +86,11 @@ async def async_setup_entry(
         EufySdkPresetSelect(coordinator, sn)
         for sn, dev in coordinator.data.items()
         if has_capability(dev, "ptz")
+    )
+    entities.extend(
+        EufySdkQuickResponseSelect(coordinator, sn)
+        for sn, dev in coordinator.data.items()
+        if quick_responses.offered(dev)
     )
     entities.extend(
         EufySdkSnapshotPolicySelect(coordinator, sn)
@@ -365,6 +370,126 @@ def _slot_in(label: str | None) -> int | None:
         return None
     head = label.split(" ", 1)[0]
     return int(head) if head.isdigit() else None
+
+
+class EufySdkQuickResponseSelect(EufySdkDeviceEntity, SelectEntity, RestoreEntity):
+    """
+    Which of the doorbell's quick responses its Play button plays.
+
+    The options are the responses the doorbell lists (`quickResponses`), by name.
+    The choice is local and restored across restarts, and so is the list, so a
+    restart with the doorbell asleep still offers the responses it last listed.
+    """
+
+    _attr_icon = "mdi:message-reply-text"
+    _attr_translation_key = "quick_response"
+
+    def __init__(self, coordinator: EufySdkDataUpdateCoordinator, sn: str) -> None:
+        """Start with no options; they arrive with the first read or the restore."""
+        super().__init__(coordinator, sn)
+        self._attr_unique_id = f"{sn}_quick_response"
+        # Monotonic time of the last read; None until the first one.
+        self._last_read: float | None = None
+        self._responses: list[quick_responses.QuickResponse] = []
+        self._by_label: dict[str, int] = {}
+        self._attr_options = []
+        self._attr_current_option = None
+        known = coordinator.config_entry.runtime_data.quick_responses.get(sn)
+        if known:
+            self._apply(known)
+
+    @property
+    def available(self) -> bool:
+        """Offered once the doorbell's responses are known."""
+        return super().available and bool(self._attr_options)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Carry the responses in the state, so the next start can restore them."""
+        return {ATTR_RESPONSES: quick_responses.as_dicts(self._responses)}
+
+    async def async_added_to_hass(self) -> None:
+        """Restore last run's responses and choice; read the doorbell if none."""
+        await super().async_added_to_hass()
+        entry = self.coordinator.config_entry
+        last = await self.async_get_last_state()
+        chosen: int | None = None
+        if last is not None:
+            restored = quick_responses.from_dicts(last.attributes.get(ATTR_RESPONSES))
+            if restored and not self._responses:
+                entry.runtime_data.quick_responses[self._sn] = restored
+                self._apply(restored)
+            chosen = self._by_label.get(last.state)
+        self._select_voice(chosen)
+        self._publish()
+        # A restored list stands until the doorbell is streaming anyway (below): the
+        # read is P2P and would wake a battery doorbell on every restart. Without one,
+        # read it now, in the background — a doorbell that does not answer would hold
+        # up the whole integration's setup for the 45 s reply time-out.
+        if not self._responses:
+            task = entry.async_create_background_task(
+                self.hass, self._reread(), f"{self._sn} quick responses"
+            )
+            self.async_on_remove(task.cancel)
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Re-read the responses whenever the doorbell is streaming already."""
+        # Responses can be recorded in the eufy app, and nothing tells us when. Like
+        # the preset slots, re-read while something else keeps the doorbell awake, no
+        # more often than SLOT_REREAD_SECS.
+        if self.device.get("streaming") and self._read_is_due():
+            # Counted from now, so refreshes arriving before the read runs skip it.
+            self._last_read = time.monotonic()
+            self.coordinator.config_entry.async_create_background_task(
+                self.hass, self._reread(), f"{self._sn} quick responses"
+            )
+        super()._handle_coordinator_update()
+
+    def _read_is_due(self) -> bool:
+        """Return whether enough time has passed to ask the doorbell again."""
+        if self._last_read is None:
+            return True
+        return time.monotonic() - self._last_read >= SLOT_REREAD_SECS
+
+    async def _reread(self) -> None:
+        """Ask the doorbell for its responses; keep the old ones if it cannot answer."""
+        self._last_read = time.monotonic()
+        entry = self.coordinator.config_entry
+        self._apply(await quick_responses.async_refresh(entry, self._sn))
+        self._publish()
+        self.async_write_ha_state()
+
+    async def async_select_option(self, option: str) -> None:
+        """Point the Play button at another response."""
+        if option not in self._by_label:
+            msg = f"unknown quick response: {option}"
+            raise HomeAssistantError(msg)
+        self._attr_current_option = option
+        self._publish()
+        self.async_write_ha_state()
+
+    def _apply(self, responses: list[quick_responses.QuickResponse]) -> None:
+        """Rebuild the options, keeping the chosen response if it is still listed."""
+        chosen = self._by_label.get(self._attr_current_option or "")
+        self._responses = responses
+        self._by_label = quick_responses.labels(responses)
+        self._attr_options = list(self._by_label)
+        self._select_voice(chosen)
+
+    def _select_voice(self, voice_id: int | None) -> None:
+        """Select the option for a voice id, falling back to the first one."""
+        label = next((k for k, v in self._by_label.items() if v == voice_id), None)
+        self._attr_current_option = label or next(iter(self._by_label), None)
+
+    def _publish(self) -> None:
+        """Share the chosen voice id with the Play button through the runtime data."""
+        selected = self.coordinator.config_entry.runtime_data.selected_quick_response
+        voice_id = self._by_label.get(self._attr_current_option or "")
+        if voice_id is None:
+            selected.pop(self._sn, None)
+        else:
+            selected[self._sn] = voice_id
 
 
 ZOOM_LEVELS: dict[str, int] = {"1x": 1, "2x": 2, "3x": 3}

@@ -35,6 +35,11 @@ class EufySdkData:
     # only present once the camera has been awake to answer. Empty means "not asked
     # yet", never "no presets" — see presets.py.
     preset_slots: dict[str, list[Any]] = field(default_factory=dict)
+    # Each doorbell's stored quick responses as it last listed them ({sn:
+    # [QuickResponse, …]}) — see quick_responses.py — and the voice id its select
+    # holds, which the Play button sends ({sn: voice_id}).
+    quick_responses: dict[str, list[Any]] = field(default_factory=dict)
+    selected_quick_response: dict[str, int] = field(default_factory=dict)
     # Each station's alarm lifecycle from the `alarm` push ({sn: {alarmTriggered,
     # alarmPending, alarmType, alarmUser}}) plus its exit countdown (`alarmArming`)
     # from the mode push. Kept here, outside the polled device state, so a
