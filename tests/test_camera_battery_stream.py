@@ -122,3 +122,31 @@ class BatteryCameraH264Tests(unittest.IsolatedAsyncioTestCase):
             await self._source({"width": 1280, "maxrateKbps": 1500}, MAINS),
             f"rtsp://10.0.0.5:8554/{MAINS}",
         )
+
+
+class H264LiveSwitchTests(unittest.IsolatedAsyncioTestCase):
+    """The camera's "Convert live view to H.264" switch decides the source (#170)."""
+
+    async def _source(self, chosen: object, transcode: object = None) -> str:
+        cam = _camera(BATTERY)
+        cam.coordinator.data[BATTERY]["transcodeH264"] = transcode
+        cam.coordinator.config_entry.runtime_data.h264_live = {BATTERY: chosen}
+        return await cam.stream_source()
+
+    async def test_on_without_the_bridge_listing_uses_the_bridge_defaults(self):
+        self.assertEqual(
+            await self._source(chosen=True),
+            "ffmpeg:http://10.0.0.5:3000/s#video=h264#width=1280#height=-2"
+            "#raw=-maxrate 1500k -bufsize 1000k",
+        )
+
+    async def test_off_keeps_the_raw_feed_even_where_the_bridge_lists_it(self):
+        self.assertEqual(
+            await self._source(chosen=False, transcode={"width": 1280}),
+            "http://10.0.0.5:3000/s",
+        )
+
+    async def test_no_choice_yet_follows_the_bridge_listing(self):
+        listed = await self._source(chosen=None, transcode={"width": None})
+        self.assertTrue(listed.startswith("ffmpeg:http://10.0.0.5:3000/s#video=h264"))
+        self.assertEqual(await self._source(chosen=None), "http://10.0.0.5:3000/s")

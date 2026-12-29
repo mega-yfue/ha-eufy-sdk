@@ -178,6 +178,9 @@
       },
       "detect_other_motions": {
         "name": "Detect all other motions"
+      },
+      "h264_live": {
+        "name": "Convert live view to H.264"
       }
     }
   },
