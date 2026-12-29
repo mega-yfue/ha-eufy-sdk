@@ -107,6 +107,9 @@
           "live": "Live",
           "screen": "Last screen (last watched picture)"
         }
+      },
+      "zoom": {
+        "name": "Zoom"
       }
     },
     "sensor": {

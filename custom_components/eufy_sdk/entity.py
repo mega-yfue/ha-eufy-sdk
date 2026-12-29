@@ -355,6 +355,19 @@ def has_capability(record: dict | None, capability: str) -> bool:
     return capability in (record or {}).get("capabilities", [])
 
 
+def has_action(record: dict | None, accessor: str, action: str) -> bool:
+    """
+    Whether the bridge lists `action` among `accessor`'s actions on the device now.
+
+    The device summary's `actions` maps each capability accessor (`ptz`, `camera`, …)
+    to the `device.action` names the SDK offers on that device at the moment; it
+    follows the device (a camera with a split view drops `zoom` there). A bridge
+    without the field offers nothing through this check.
+    """
+    actions = (record or {}).get("actions")
+    return isinstance(actions, dict) and action in (actions.get(accessor) or [])
+
+
 # Properties that stay a PRIMARY control (no entity_category), so they sit in the
 # device's main Controls area rather than under Configuration. Everything else writable
 # is a setting — the old eufy integration kept only enable/disable up top.

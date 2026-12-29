@@ -107,6 +107,9 @@
           "live": "Na żywo",
           "screen": "Ostatni widok (ostatnio oglądany obraz)"
         }
+      },
+      "zoom": {
+        "name": "Powiększenie"
       }
     },
     "sensor": {
