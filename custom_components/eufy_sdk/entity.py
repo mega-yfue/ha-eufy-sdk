@@ -368,6 +368,30 @@ def has_action(record: dict | None, accessor: str, action: str) -> bool:
     return isinstance(actions, dict) and action in (actions.get(accessor) or [])
 
 
+def _has_action_or_flag(
+    record: dict | None, accessor: str, action: str, flag: str
+) -> bool:
+    """
+    `has_action`, or the legacy boolean `flag` when the record has no `actions`.
+
+    A bridge that predates the `actions` field reports these abilities as flags only.
+    """
+    rec = record or {}
+    if isinstance(rec.get("actions"), dict):
+        return has_action(rec, accessor, action)
+    return bool(rec.get(flag))
+
+
+def can_calibrate(record: dict | None) -> bool:
+    """Whether the device takes a pan/tilt calibration (`ptz` lists `calibrate`)."""
+    return _has_action_or_flag(record, "ptz", "calibrate", "canCalibrate")
+
+
+def can_talk(record: dict | None) -> bool:
+    """Whether the device takes two-way audio (`camera` lists `talkback`)."""
+    return _has_action_or_flag(record, "camera", "talkback", "canTalk")
+
+
 # Properties that stay a PRIMARY control (no entity_category), so they sit in the
 # device's main Controls area rather than under Configuration. Everything else writable
 # is a setting — the old eufy integration kept only enable/disable up top.

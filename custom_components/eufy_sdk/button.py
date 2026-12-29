@@ -11,7 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from . import presets, quick_responses
 from .api import EufySdkApiClientError
 from .const import DOMAIN
-from .entity import EufySdkDeviceEntity, has_capability
+from .entity import EufySdkDeviceEntity, can_calibrate, has_capability
 from .last_screen import last_screen_views
 
 if TYPE_CHECKING:
@@ -35,7 +35,8 @@ _PTZ_STEPS: dict[str, dict[str, Any]] = {
 }
 
 # Recalibrate the pan and tilt motors: the camera sweeps its range and returns. Offered
-# where the bridge reports `canCalibrate`, as not every pan-tilt camera takes the frame.
+# where the bridge lists `calibrate` among the device's `ptz` actions (`canCalibrate` on
+# an older bridge), as not every pan-tilt camera takes the frame.
 _PTZ_CALIBRATE: dict[str, Any] = {
     "key": "ptz_calibrate",
     "icon": "mdi:crosshairs-gps",
@@ -82,7 +83,7 @@ async def async_setup_entry(
             for action, meta in _PTZ_STEPS.items()
         )
         entities.append(EufySdkGotoPresetButton(coordinator, sn))
-        if dev.get("canCalibrate"):
+        if can_calibrate(dev):
             entities.append(
                 EufySdkPtzButton(coordinator, sn, "calibrate", _PTZ_CALIBRATE)
             )
