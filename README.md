@@ -181,6 +181,23 @@ without `decodedState` continue through the legacy raw-state path. This does not
 add a decoded event stream, increase the configured polling frequency, or guarantee
 that a snapshot is a fresh physical device confirmation.
 
+## Recognized person in recording
+
+For cameras on an NVR S4 with face recognition: an event entity that fires when the
+station has recognized someone in a new recording, also with push notifications off.
+
+1. Set `EUFY_NVR_PERSON_HISTORY=1` on the bridge (the add-on needs an option for it,
+   [add-on #102](https://github.com/mega-yfue/ha-eufy-sdk-addon/pull/102)). Every client
+   of the bridge can then read the names, so use it on a trusted network.
+2. Enable **Recognized person in recording** on each camera you want it for.
+
+The event carries `person_name`, `record_id` and `recorded_at` (UTC), and Home Assistant
+keeps them in its history. It is checked every 30 seconds and reports recordings up to
+90 seconds old, so it comes after the visit. Recordings from before Home Assistant
+started, and faces the station can't match to one named person, are not reported. A push
+can report the same visit, so use one of the two per automation. Never use it to unlock
+a door.
+
 ## Live output resolution
 
 In the integration options, **Live video output resolution** selects **Default output**

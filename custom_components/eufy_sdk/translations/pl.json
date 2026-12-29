@@ -47,6 +47,14 @@
       }
     },
     "event": {
+      "recorded_person": {
+        "name": "Rozpoznana osoba na nagraniu",
+        "state_attributes": {
+          "event_type": {
+            "state": { "recognized": "Rozpoznano" }
+          }
+        }
+      },
       "doorbell": {
         "name": "Dzwonek do drzwi"
       },

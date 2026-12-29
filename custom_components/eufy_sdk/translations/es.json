@@ -44,6 +44,14 @@
       }
     },
     "event": {
+      "recorded_person": {
+        "name": "Persona reconocida en la grabación",
+        "state_attributes": {
+          "event_type": {
+            "state": { "recognized": "Reconocida" }
+          }
+        }
+      },
       "doorbell": {
         "name": "Timbre"
       },

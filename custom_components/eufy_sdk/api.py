@@ -455,6 +455,11 @@ class EufySdkApiClient:
             self._property_cache[sn] = (signature, reply)
             return reply
 
+    async def person_history(self, sn: str) -> list[dict[str, Any]]:
+        """Return the people a station recognised in a camera's recordings today."""
+        # Each: {recordId, startTime, timeZone, personName?}, in the station's time.
+        return (await self.rpc("device.personHistory", sn=sn)).get("records") or []
+
     async def get_config(self) -> dict[str, Any]:
         """Return the bridge's runtime config (currently {pollMs})."""
         return await self.rpc("config.get")
