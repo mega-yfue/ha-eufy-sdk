@@ -42,6 +42,9 @@
       "open_lid": {
         "name": "Open lid"
       },
+      "toss_treat": {
+        "name": "Toss treat"
+      },
       "take_screenshot": {
         "name": "Take Screenshot"
       },
@@ -126,6 +129,14 @@
       },
       "zoom": {
         "name": "Zoom"
+      },
+      "toss_distance": {
+        "name": "Toss distance",
+        "state": {
+          "near": "Near",
+          "middle": "Middle",
+          "far": "Far"
+        }
       }
     },
     "sensor": {
