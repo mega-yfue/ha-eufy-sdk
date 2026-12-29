@@ -9,7 +9,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .bespoke import BITFIELD_SWITCHES
+from .bespoke import BITFIELD_SWITCHES, NVR_DETECTION_GROUPS
 from .camera import h264_live_default
 from .entity import (
     EufySdkDeviceEntity,
@@ -220,7 +220,7 @@ class EufySdkSwitch(EufySdkPropertyEntity, SwitchEntity, RestoreEntity):
 
 
 class EufyBitmaskSwitch(EufySdkPropertyEntity, SwitchEntity):
-    """One bit of a bitfield property as a switch (writes back the whole mask)."""
+    """One selection of a bitfield property, read-only for grouped NVR rules."""
 
     # Each bit is its own control ("Detect human"), not the parent property, so the
     # generic property label must not be applied over the per-bit name.
@@ -240,15 +240,37 @@ class EufyBitmaskSwitch(EufySdkPropertyEntity, SwitchEntity):
         self._attr_translation_key = bitdef["key"]
         self._attr_entity_category = EntityCategory.CONFIG
 
+    def _nvr_detection(self) -> bool | None:
+        """Return None if a recorder camera's binding is uncertain."""
+        if self._prop != "aiDetectType":
+            return False
+        device = self.device
+        if not device:
+            return None
+        if device.get("model") not in ("T8E00", "T8P10"):
+            return False
+        # A partial inventory must not enable generic writes on a recorder.
+        parent = device.get("stationSn")
+        if not isinstance(parent, str):
+            return None
+        model = self.coordinator.data.get(parent, {}).get("model")
+        return model == "T8N00" if isinstance(model, str) and model else None
+
     def _mask(self) -> int:
         """
-        Return the current full bitmask value.
+        Return the full mask only if one bit can be changed independently.
 
         Refuses when the value is unknown: the write replaces the whole mask, so a
         guessed one would reset every other bit. Refuses too when the device reports
         the value in a shape that isn't a bitmask (a JSON object on some families):
         writing a bare number back would replace the fields that object carries.
         """
+        if self._nvr_detection() is not False:
+            msg = (
+                "NVR detection classes are read-only. Change them in the eufy app "
+                "to preserve notification settings."
+            )
+            raise HomeAssistantError(msg)
         v = self.prop_value
         if v is None:
             msg = f"{self._prop} has not been reported yet; not overwriting it"
@@ -264,6 +286,24 @@ class EufyBitmaskSwitch(EufySdkPropertyEntity, SwitchEntity):
     @property
     def is_on(self) -> bool | None:
         """On when this bit is set in the current mask; unknown if it isn't one."""
+        grouped = self._nvr_detection()
+        if grouped is None:
+            return None
+        if grouped:
+            state = self.device.get("state")
+            value = state.get(self._prop) if isinstance(state, dict) else None
+            if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                return None
+            if (
+                sum(
+                    bits
+                    for bits in NVR_DETECTION_GROUPS.values()
+                    if value & bits == bits
+                )
+                != value
+            ):
+                return None
+            return bool(value & NVR_DETECTION_GROUPS[self._bit])
         mask = _as_mask(self.prop_value)
         return None if mask is None else bool(mask & self._bit)
 

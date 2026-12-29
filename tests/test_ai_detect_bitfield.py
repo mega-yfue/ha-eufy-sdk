@@ -12,6 +12,9 @@ from copy import deepcopy
 from typing import Any
 from unittest.mock import AsyncMock, Mock
 
+import pytest
+from homeassistant.exceptions import HomeAssistantError
+
 from custom_components.eufy_sdk import switch
 from custom_components.eufy_sdk.entity import classify
 from custom_components.eufy_sdk.manifest_reads import (
@@ -130,6 +133,77 @@ class AiDetectBitfieldTests(unittest.IsolatedAsyncioTestCase):
         other.write = AsyncMock()
         await other.async_turn_off()
         other.write.assert_awaited_once_with(0x3000F)
+
+    async def test_nvr_classes_keep_their_ids_and_refuse_whole_mask_writes(self):
+        station = "recorder"
+        for model in ("T8E00", "T8P10"):
+            device = {**DEVICE, "model": model, "stationSn": station}
+            switches = await _switches(device, METADATA)
+            self.assertEqual(len(switches), 5)
+            coordinator = switches[0].coordinator
+            coordinator.data[station] = {"sn": station, "model": "T8N00"}
+            state = coordinator.data[SN]["state"]
+            for mask, enabled in (
+                (0x3, {"detect_human"}),
+                (0x40003, {"detect_human"}),
+                (0x40000, set()),
+                (0x30000, {"face_recognition"}),
+                (0x800C, {"detect_vehicle", "detect_pet", "detect_other_motions"}),
+            ):
+                state["aiDetectType"] = mask
+                for entity in switches:
+                    self.assertIs(entity.is_on, entity.translation_key in enabled)
+                    self.assertEqual(
+                        entity.unique_id, f"{SN}_aiDetectType_{entity._bit}"
+                    )
+                    entity.write = AsyncMock()
+                    for action in (
+                        entity.async_turn_on,
+                        entity.async_turn_off,
+                        entity.async_toggle,
+                    ):
+                        with pytest.raises(HomeAssistantError, match="read-only"):
+                            await action()
+                    entity.write.assert_not_awaited()
+
+    async def test_incomplete_nvr_reports_cannot_show_or_overwrite_a_class(self):
+        station = "recorder"
+        device = {**DEVICE, "model": "T8E00", "stationSn": station}
+        switches = await _switches(device, METADATA)
+        coordinator = switches[0].coordinator
+        camera = coordinator.data[SN]
+        camera["state"]["aiDetectType"] = 3
+        for entity in switches:
+            entity.write = AsyncMock()
+            self.assertIsNone(entity.is_on)
+            with pytest.raises(HomeAssistantError, match="read-only"):
+                await entity.async_turn_off()
+            entity.write.assert_not_awaited()
+        coordinator.data[station] = {"sn": station, "model": "T8N00"}
+        for invalid in (None, 0, 1, 2, 0x10003, 0x20003, 0x80003, "3", True, 3.5):
+            camera["state"]["aiDetectType"] = invalid
+            self.assertTrue(all(e.is_on is None for e in switches))
+
+    async def test_switches_follow_the_current_station(self):
+        device = {**DEVICE, "model": "T8E00", "stationSn": "first"}
+        switches = await _switches(device, METADATA)
+        data = switches[0].coordinator.data
+        data["first"] = {"model": "T8N00"}
+        data["second"] = {"model": "T8N00"}
+        data["other"] = {"model": "T8030"}
+        data[SN]["state"]["aiDetectType"] = 3
+        for station in ("first", "second"):
+            data[SN]["stationSn"] = station
+            for entity in switches:
+                self.assertIs(entity.is_on, entity.translation_key == "detect_human")
+                entity.write = AsyncMock()
+                with pytest.raises(HomeAssistantError, match="read-only"):
+                    await entity.async_turn_on()
+                entity.write.assert_not_awaited()
+        data[SN]["stationSn"] = "other"
+        for entity in switches:
+            await entity.async_turn_on()
+            entity.write.assert_awaited_once_with(3 | entity._bit)
 
     async def test_device_without_the_read_gets_no_bit_switches(self):
         # A camera that never reported 1298 has no installed getter, so no read.
