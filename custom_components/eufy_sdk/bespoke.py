@@ -29,3 +29,13 @@ BITFIELD_SWITCHES: dict[str, dict] = {
         },
     },
 }
+
+# The T8N00 reports Human Detection and Human Recognition as independent
+# groups. Keep the old bit numbers as the keys for existing switch IDs.
+NVR_DETECTION_GROUPS = {
+    0x1: 0x30000,
+    0x2: 0x3,
+    0x4: 0x4,
+    0x8: 0x8,
+    0x8000: 0x8000,
+}

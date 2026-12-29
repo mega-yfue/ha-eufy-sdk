@@ -55,6 +55,16 @@ Entities are built from what each device reports, so you only get what your hard
 bridge — it ships only in the bridge's `dev`/beta image. With that build, Solix devices appear as
 sensors. The eufyMake 3D printer isn't supported yet.
 
+## Detection switches on NVR cameras
+
+On T8E00 and T8P10 cameras connected to a T8N00, the five detection switches keep their
+entity IDs and report the current selections. Human detection and face recognition are
+separate settings. Incomplete selections or an uncertain recorder binding show as unknown.
+
+The switches are read-only on these cameras. Home Assistant still displays switches, but
+turning one on, off or toggling it raises an error before any command is sent. Change these
+settings in the eufy app so the recorder keeps its notification rules.
+
 ## Optical views
 
 With a bridge that advertises optical `views`, each view has its own Camera entity,
