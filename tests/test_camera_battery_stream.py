@@ -86,3 +86,39 @@ class BatteryCameraStreamTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BatteryCameraH264Tests(unittest.IsolatedAsyncioTestCase):
+    """A camera listed in the bridge's TRANSCODE_H264 gets an H.264 source (#170)."""
+
+    async def _source(self, transcode: object, sn: str = BATTERY) -> str:
+        cam = _camera(sn)
+        cam.coordinator.data[sn]["transcodeH264"] = transcode
+        return await cam.stream_source()
+
+    async def test_a_listed_battery_camera_is_converted_like_the_restream(self):
+        self.assertEqual(
+            await self._source({"width": 1280, "maxrateKbps": 1500}),
+            "ffmpeg:http://10.0.0.5:3000/s#video=h264#width=1280#height=-2"
+            "#raw=-maxrate 1500k -bufsize 1000k",
+        )
+
+    async def test_a_null_width_keeps_the_camera_size(self):
+        self.assertEqual(
+            await self._source({"width": None, "maxrateKbps": 3000}),
+            "ffmpeg:http://10.0.0.5:3000/s#video=h264"
+            "#raw=-maxrate 3000k -bufsize 2000k",
+        )
+
+    async def test_an_unlisted_camera_or_an_older_bridge_keeps_the_raw_feed(self):
+        for transcode in (None, "yes", []):
+            with self.subTest(transcode=transcode):
+                self.assertEqual(
+                    await self._source(transcode), "http://10.0.0.5:3000/s"
+                )
+
+    async def test_a_mains_camera_keeps_the_restream_the_bridge_converts(self):
+        self.assertEqual(
+            await self._source({"width": 1280, "maxrateKbps": 1500}, MAINS),
+            f"rtsp://10.0.0.5:8554/{MAINS}",
+        )

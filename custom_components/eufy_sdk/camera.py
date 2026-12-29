@@ -60,6 +60,27 @@ async def async_setup_entry(
     )
 
 
+def _h264_source(feed: str, transcode: object) -> str:
+    """
+    Return ``feed`` as go2rtc should read it: as is, or converted to H.264.
+
+    ``transcode`` is the summary's ``transcodeH264`` ({width, maxrateKbps}): present,
+    the feed is converted the way the bridge converts its restream, scaled to
+    ``width`` (``None`` keeps the camera's size) with ``maxrateKbps`` as the bitrate
+    cap and a buffer of two thirds of it.
+    """
+    if not isinstance(transcode, dict):
+        return feed
+    source = f"ffmpeg:{feed}#video=h264"
+    width = transcode.get("width")
+    if isinstance(width, int) and width > 0:
+        source += f"#width={width}#height=-2"
+    rate = transcode.get("maxrateKbps")
+    if isinstance(rate, int) and rate > 0:
+        source += f"#raw=-maxrate {rate}k -bufsize {round(rate * 2 / 3)}k"
+    return source
+
+
 class EufySdkCamera(CoordinatorEntity["EufySdkDataUpdateCoordinator"], Camera):
     """A camera via the bridge: live via go2rtc RTSP, stills via snapshot."""
 
@@ -181,10 +202,16 @@ class EufySdkCamera(CoordinatorEntity["EufySdkDataUpdateCoordinator"], Camera):
         waits for that response as long as the bridge takes, so there is no RTSP
         DESCRIBE deadline to miss while the camera wakes (ha-eufy-sdk#153). A bridge
         that does not send the field keeps that direct feed.
+
+        That feed carries the camera's own codec. For a camera listed in the bridge's
+        TRANSCODE_H264 (``transcodeH264`` in its summary), go2rtc converts it to H.264
+        with the bridge's width and bitrate cap, so browsers that cannot decode H.265
+        play it too (ha-eufy-sdk#170). The restream is converted by the bridge already.
         """
-        on_battery = on_battery_power(self.coordinator.data.get(self._sn))
-        if on_battery and not self._restream_audio():
-            return f"http://{self._host}:{self._port}{self._stream_path}"
+        record = self.coordinator.data.get(self._sn)
+        if on_battery_power(record) and not self._restream_audio():
+            feed = f"http://{self._host}:{self._port}{self._stream_path}"
+            return _h264_source(feed, (record or {}).get("transcodeH264"))
         return f"rtsp://{self._host}:{self._rtsp_port}/{self._stream_id}"
 
     async def async_create_stream(self) -> Stream | None:
