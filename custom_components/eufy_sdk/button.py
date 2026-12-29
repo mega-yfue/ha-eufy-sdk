@@ -9,6 +9,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
 
 from . import presets
+from .api import EufySdkApiClientError
 from .const import DOMAIN
 from .entity import EufySdkDeviceEntity, has_capability
 from .last_screen import last_screen_views
@@ -278,4 +279,9 @@ class EufySdkGotoPresetButton(_EufySdkPresetButton):
                 translation_key="preset_empty",
                 translation_placeholders={"slot": str(slot)},
             )
-        await super().async_press()
+        try:
+            await super().async_press()
+        except EufySdkApiClientError as err:
+            if not presets.missing_action(err, presets.ACTION_GOTO):
+                raise
+            await self.client.action(self._sn, presets.ACTION_GOTO_SDK08, *self._args)
