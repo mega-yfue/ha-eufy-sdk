@@ -235,7 +235,6 @@ class EufyBitmaskSwitch(EufySdkPropertyEntity, SwitchEntity):
     ) -> None:
         """Bind to a single bit of the parent bitfield property ({key, bit})."""
         super().__init__(coordinator, sn, spec)
-        self._bound_station = self.device.get("stationSn")
         self._bit: int = bitdef["bit"]
         self._attr_unique_id = f"{sn}_{self._prop}_{self._bit}"
         self._attr_translation_key = bitdef["key"]
@@ -245,31 +244,17 @@ class EufyBitmaskSwitch(EufySdkPropertyEntity, SwitchEntity):
         """Return None if a recorder camera's binding is uncertain."""
         if self._prop != "aiDetectType":
             return False
-        models = ("T8E00", "T8P10")
-        device = (self.coordinator.data or {}).get(self._sn)
-        if not isinstance(device, dict):
+        device = self.device
+        if not device:
             return None
-        if not self._sn.startswith(models) and device.get("model") not in models:
+        if device.get("model") not in ("T8E00", "T8P10"):
             return False
+        # A partial inventory must not enable generic writes on a recorder.
         parent = device.get("stationSn")
-        if (
-            not self.coordinator.last_update_success
-            or device.get("sn") != self._sn
-            or device.get("model") != self._sn[:5]
-            or not isinstance(parent, str)
-            or len(parent) < len("T8N00")
-            or parent == self._sn
-            or parent != self._bound_station
-        ):
+        if not isinstance(parent, str):
             return None
-        station = self.coordinator.data.get(parent)
-        if (
-            not isinstance(station, dict)
-            or station.get("sn") != parent
-            or station.get("model") != parent[:5]
-        ):
-            return None
-        return parent.startswith("T8N00")
+        model = self.coordinator.data.get(parent, {}).get("model")
+        return model == "T8N00" if isinstance(model, str) and model else None
 
     def _mask(self) -> int:
         """

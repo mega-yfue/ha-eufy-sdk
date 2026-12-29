@@ -61,9 +61,9 @@ On T8E00 and T8P10 cameras connected to a T8N00, the five detection switches kee
 entity IDs and report the current selections. Human detection and face recognition are
 separate settings. Incomplete selections or an uncertain recorder binding show as unknown.
 
-The switches are read-only on these cameras. Home Assistant still displays switches, but
-turning one on, off or toggling it raises an error before any command is sent. Change these
-settings in the eufy app so the recorder keeps its notification rules.
+The switches are read-only until the SDK can [write the complete rule](https://github.com/mega-yfue/eufy-sdk/issues/828).
+On, off and toggle actions raise an error before any command is sent.
+Change these settings in the eufy app so the recorder keeps its notification rules.
 
 ## Optical views
 

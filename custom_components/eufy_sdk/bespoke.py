@@ -38,4 +38,5 @@ NVR_DETECTION_GROUPS = {
     0x4: 0x4,
     0x8: 0x8,
     0x8000: 0x8000,
+    0x40000: 0x40000,  # SDK type 7 is a complete group without a switch.
 }

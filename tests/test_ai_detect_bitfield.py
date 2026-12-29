@@ -56,15 +56,12 @@ DEVICE = {
 
 
 async def _switches(device: dict, metadata: dict) -> list[Any]:
-    sn = device["sn"]
     coordinator = Mock(
-        data={sn: normalize_snapshot(device, metadata)},
-        solix_devices={},
-        last_update_success=True,
+        data={SN: normalize_snapshot(device, metadata)}, solix_devices={}
     )
     entry = Mock()
     entry.runtime_data.coordinator = coordinator
-    entry.runtime_data.properties = {sn: normalize_properties(metadata)}
+    entry.runtime_data.properties = {SN: normalize_properties(metadata)}
     add = Mock()
     await switch.async_setup_entry(Mock(), entry, add)
     return [e for e in add.call_args.args[0] if isinstance(e, EufyBitmaskSwitch)]
@@ -138,27 +135,26 @@ class AiDetectBitfieldTests(unittest.IsolatedAsyncioTestCase):
         other.write.assert_awaited_once_with(0x3000F)
 
     async def test_nvr_classes_keep_their_ids_and_refuse_whole_mask_writes(self):
-        station = "T8N00-fixture"
+        station = "recorder"
         for model in ("T8E00", "T8P10"):
-            sn = f"{model}-fixture"
-            device = {**DEVICE, "sn": sn, "model": model, "stationSn": station}
+            device = {**DEVICE, "model": model, "stationSn": station}
             switches = await _switches(device, METADATA)
             self.assertEqual(len(switches), 5)
             coordinator = switches[0].coordinator
             coordinator.data[station] = {"sn": station, "model": "T8N00"}
-            state = coordinator.data[sn]["state"]
+            state = coordinator.data[SN]["state"]
             for mask, enabled in (
                 (0x3, {"detect_human"}),
+                (0x40003, {"detect_human"}),
+                (0x40000, set()),
                 (0x30000, {"face_recognition"}),
                 (0x800C, {"detect_vehicle", "detect_pet", "detect_other_motions"}),
             ):
                 state["aiDetectType"] = mask
-                self.assertEqual(
-                    {e._attr_translation_key for e in switches if e.is_on}, enabled
-                )
                 for entity in switches:
+                    self.assertIs(entity.is_on, entity.translation_key in enabled)
                     self.assertEqual(
-                        entity.unique_id, f"{sn}_aiDetectType_{entity._bit}"
+                        entity.unique_id, f"{SN}_aiDetectType_{entity._bit}"
                     )
                     entity.write = AsyncMock()
                     for action in (
@@ -171,44 +167,43 @@ class AiDetectBitfieldTests(unittest.IsolatedAsyncioTestCase):
                     entity.write.assert_not_awaited()
 
     async def test_incomplete_nvr_reports_cannot_show_or_overwrite_a_class(self):
-        sn = "T8E00-fixture"
-        station = "T8N00-fixture"
-        device = {**DEVICE, "sn": sn, "model": "T8E00", "stationSn": station}
+        station = "recorder"
+        device = {**DEVICE, "model": "T8E00", "stationSn": station}
         switches = await _switches(device, METADATA)
         coordinator = switches[0].coordinator
-        camera = coordinator.data[sn]
+        camera = coordinator.data[SN]
         camera["state"]["aiDetectType"] = 3
-        self.assertTrue(all(e.is_on is None for e in switches))
-        coordinator.data[station] = {"sn": station, "model": "T8N00"}
-        for invalid in (None, 0, 1, 2, 0x10003, 0x20003, 0x40003, "3", True, 3.5):
-            camera["state"]["aiDetectType"] = invalid
-            self.assertTrue(all(e.is_on is None for e in switches))
-        camera["state"]["aiDetectType"] = 3
-        coordinator.last_update_success = False
-        self.assertTrue(all(e.is_on is None for e in switches))
-        coordinator.last_update_success = True
-        camera["stationSn"] = "T8030-other"
-        coordinator.data["T8030-other"] = {"sn": "T8030-other", "model": "T8030"}
         for entity in switches:
             entity.write = AsyncMock()
             self.assertIsNone(entity.is_on)
             with pytest.raises(HomeAssistantError, match="read-only"):
                 await entity.async_turn_off()
             entity.write.assert_not_awaited()
+        coordinator.data[station] = {"sn": station, "model": "T8N00"}
+        for invalid in (None, 0, 1, 2, 0x10003, 0x20003, 0x80003, "3", True, 3.5):
+            camera["state"]["aiDetectType"] = invalid
+            self.assertTrue(all(e.is_on is None for e in switches))
 
-    async def test_same_model_on_a_different_verified_station_keeps_its_switches(self):
-        station = "T8030-other"
-        device = {
-            **DEVICE,
-            "sn": "T8E00-fixture",
-            "model": "T8E00",
-            "stationSn": station,
-        }
-        for entity in await _switches(device, METADATA):
-            entity.coordinator.data[station] = {"sn": station, "model": "T8030"}
-            entity.write = AsyncMock()
+    async def test_switches_follow_the_current_station(self):
+        device = {**DEVICE, "model": "T8E00", "stationSn": "first"}
+        switches = await _switches(device, METADATA)
+        data = switches[0].coordinator.data
+        data["first"] = {"model": "T8N00"}
+        data["second"] = {"model": "T8N00"}
+        data["other"] = {"model": "T8030"}
+        data[SN]["state"]["aiDetectType"] = 3
+        for station in ("first", "second"):
+            data[SN]["stationSn"] = station
+            for entity in switches:
+                self.assertIs(entity.is_on, entity.translation_key == "detect_human")
+                entity.write = AsyncMock()
+                with pytest.raises(HomeAssistantError, match="read-only"):
+                    await entity.async_turn_on()
+                entity.write.assert_not_awaited()
+        data[SN]["stationSn"] = "other"
+        for entity in switches:
             await entity.async_turn_on()
-            entity.write.assert_awaited_once_with(MASK | entity._bit)
+            entity.write.assert_awaited_once_with(3 | entity._bit)
 
     async def test_device_without_the_read_gets_no_bit_switches(self):
         # A camera that never reported 1298 has no installed getter, so no read.
