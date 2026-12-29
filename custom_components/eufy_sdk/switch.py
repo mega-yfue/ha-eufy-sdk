@@ -171,8 +171,14 @@ class EufySolixLightSwitch(EufySolixEntity, SwitchEntity):
         self.async_write_ha_state()
 
 
-class EufySdkSwitch(EufySdkPropertyEntity, SwitchEntity):
-    """A writable boolean property as a switch."""
+class EufySdkSwitch(EufySdkPropertyEntity, SwitchEntity, RestoreEntity):
+    """
+    A writable boolean property as a switch.
+
+    A write-only setting (the device never reports it, e.g. motion tracking kept off
+    the params) shows what Home Assistant last set, flagged as assumed (separate on
+    and off controls) and kept across restarts.
+    """
 
     def __init__(
         self,
@@ -186,6 +192,17 @@ class EufySdkSwitch(EufySdkPropertyEntity, SwitchEntity):
             self._attr_entity_category = EntityCategory.CONFIG
         if self._prop == "light" and not spec.get("writeOnly"):
             self._attr_entity_registry_visible_default = False
+        if self.write_only:
+            self._attr_assumed_state = True
+
+    async def async_added_to_hass(self) -> None:
+        """Restore a write-only setting's last value: nothing reads it back."""
+        await super().async_added_to_hass()
+        if not self.write_only or self._assumed_value is not None:
+            return
+        last = await self.async_get_last_state()
+        if last is not None and last.state in ("on", "off"):
+            self._assumed_value = last.state == "on"
 
     @property
     def is_on(self) -> bool | None:
