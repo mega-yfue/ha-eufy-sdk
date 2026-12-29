@@ -23,6 +23,9 @@ class TestCameraLight(IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
         """Set up a camera that exposes both manual and automatic light controls."""
+        platform = patch.object(light.entity_platform, "async_get_current_platform")
+        platform.start()
+        self.addCleanup(platform.stop)
         self.coordinator = Mock(
             data={"camera": {"capabilities": ["camera"], "state": {}}},
             solix_devices={},
