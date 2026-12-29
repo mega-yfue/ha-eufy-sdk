@@ -392,6 +392,16 @@ def can_talk(record: dict | None) -> bool:
     return _has_action_or_flag(record, "camera", "talkback", "canTalk")
 
 
+def can_toss(record: dict | None) -> bool:
+    """
+    Whether the device tosses treats (`treat` lists `toss`).
+
+    The SDK offers the toss only where it confirmed it, so a `treat` camera that
+    only reports its last toss does not list it.
+    """
+    return has_action(record, "treat", "toss")
+
+
 # Properties that stay a PRIMARY control (no entity_category), so they sit in the
 # device's main Controls area rather than under Configuration. Everything else writable
 # is a setting — the old eufy integration kept only enable/disable up top.

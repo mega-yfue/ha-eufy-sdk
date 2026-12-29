@@ -21,17 +21,17 @@ CAMERA = "T8161P0000000001"
 def _coordinator() -> Mock:
     coord = Mock()
     coord.data = {
-        # A dog camera the bridge says can toss.
+        # A dog camera whose `treat` lists `toss`.
         DOG_CAMERA: {
             "name": "Dog cam",
             "capabilities": ["camera", "treat"],
-            "canToss": True,
+            "actions": {"treat": ["toss"]},
         },
         # A sibling model: `treat` for its last-toss reading, but no toss.
         OTHER_DOG_CAMERA: {
             "name": "Other dog cam",
             "capabilities": ["camera", "treat"],
-            "canToss": False,
+            "actions": {},
         },
         CAMERA: {"name": "Garden", "capabilities": ["camera", "battery"]},
     }

@@ -24,6 +24,7 @@ from .entity import (
     EufySdkDeviceEntity,
     EufySdkPropertyEntity,
     EufySolixEntity,
+    can_toss,
     classify,
     has_action,
     has_capability,
@@ -104,11 +105,11 @@ async def async_setup_entry(
         for sn, dev in coordinator.data.items()
         if dev.get("stream")
     )
-    # The toss distance goes with the Toss treat button, on the same `canToss` gate.
+    # The toss distance goes with the Toss treat button, on the same can_toss gate.
     entities.extend(
         EufySdkTossDistanceSelect(coordinator, sn)
         for sn, dev in coordinator.data.items()
-        if dev.get("canToss")
+        if can_toss(dev)
     )
     async_add_entities(entities)
 

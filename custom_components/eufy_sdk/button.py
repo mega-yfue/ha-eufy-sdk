@@ -11,7 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from . import presets, quick_responses
 from .api import EufySdkApiClientError
 from .const import DOMAIN, TOSS_DISTANCE_DEFAULT
-from .entity import EufySdkDeviceEntity, can_calibrate, has_capability
+from .entity import EufySdkDeviceEntity, can_calibrate, can_toss, has_capability
 from .last_screen import last_screen_views
 
 if TYPE_CHECKING:
@@ -101,13 +101,11 @@ async def async_setup_entry(
         for sn, dev in coordinator.data.items()
         if quick_responses.offered(dev)
     )
-    # Toss a treat from a dog camera, gated on the bridge's `canToss`: the SDK offers
-    # the toss only on a verified model on its own station, while the `treat`
-    # capability alone also marks a model that can only report its last toss.
+    # Toss a treat from a dog camera that lists `toss` under `treat` (can_toss).
     entities.extend(
         EufySdkTossTreatButton(coordinator, sn)
         for sn, dev in coordinator.data.items()
-        if dev.get("canToss")
+        if can_toss(dev)
     )
     async_add_entities(entities)
 
