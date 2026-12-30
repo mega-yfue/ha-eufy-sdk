@@ -14,7 +14,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections import OrderedDict
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
@@ -54,7 +53,7 @@ TRIGGERS = {2: "Motion", 4: "Person"}
 LIST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 # A download runs over P2P and is muxed by the bridge before it answers.
 DOWNLOAD_TIMEOUT = aiohttp.ClientTimeout(total=90)
-# Recordings kept for answering ranges; each is a few MB.
+# Recordings kept per bridge for answering ranges; each is a few MB.
 KEPT_RECORDINGS = 4
 # A single byte range whose first byte is after its last.
 INVERTED_RANGE = re.compile(r"bytes=(\d+)-(\d+)")
@@ -242,10 +241,11 @@ class EufySdkRecordingView(HomeAssistantView):
     Play one recording: fetch its mp4 from the bridge and answer it here.
 
     The bridge answers the whole file at once and doesn't take a Range header,
-    while Safari won't play a video it can't request in ranges. So the view keeps
-    the last few recordings it fetched and answers ranges from them. Requests for
-    a recording still downloading wait on that download, and each bridge runs one
-    download at a time, since every download wakes the station's P2P session.
+    while Safari won't play a video it can't request in ranges. So the last few
+    recordings fetched are kept until the bridge reconnects, and ranges are answered
+    from them. Requests for a recording still downloading wait on that download, and
+    each bridge runs one download at a time, since every download wakes the station's
+    P2P session.
     """
 
     url = RECORDING_URL
@@ -255,7 +255,6 @@ class EufySdkRecordingView(HomeAssistantView):
     def __init__(self, hass: HomeAssistant) -> None:
         """Bind to Home Assistant."""
         self.hass = hass
-        self._kept: OrderedDict[str, bytes] = OrderedDict()
         self._pending: dict[str, asyncio.Task[bytes | web.Response]] = {}
         self._bridges: dict[str, asyncio.Semaphore] = {}
 
@@ -286,9 +285,10 @@ class EufySdkRecordingView(HomeAssistantView):
     ) -> bytes | web.Response:
         """Answer a kept recording, or wait on its download, starting one if needed."""
         key = f"{entry.entry_id}/{sn}/{cipher}/{name}"
-        if key in self._kept:
-            self._kept.move_to_end(key)
-            return self._kept[key]
+        kept = entry.runtime_data.recordings
+        if key in kept:
+            kept.move_to_end(key)
+            return kept[key]
         task = self._pending.get(key)
         if task is None:
             # Its own task, so a player that leaves doesn't cancel it for the others.
@@ -307,9 +307,10 @@ class EufySdkRecordingView(HomeAssistantView):
         async with bridge:
             body = await self._download(entry, sn, cipher, name)
         if isinstance(body, bytes):
-            self._kept[key] = body
-            while len(self._kept) > KEPT_RECORDINGS:
-                self._kept.popitem(last=False)
+            kept = entry.runtime_data.recordings
+            kept[key] = body
+            while len(kept) > KEPT_RECORDINGS:
+                kept.popitem(last=False)
         return body
 
     async def _download(

@@ -185,6 +185,12 @@ def _apply_image_vault_event(hass: HomeAssistant, evt: dict) -> None:
         apply_image_vault(hass, evt.get("state"))
 
 
+def _forget_recordings(entry: EufySdkConfigEntry, evt: dict) -> None:
+    """Drop the kept recordings on every connect: the bridge may have been updated."""
+    if evt.get("event") == "hello":
+        entry.runtime_data.recordings.clear()
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: EufySdkConfigEntry) -> bool:
     """Set up eufy_sdk from a config entry."""
     poll_min = entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL_MIN)
@@ -247,6 +253,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EufySdkConfigEntry) -> b
             on_alarm(evt)
         elif event == "ready":
             _refresh_now()
+        _forget_recordings(entry, evt)
         _apply_image_vault_event(hass, evt)
 
     client = EufySdkApiClient(

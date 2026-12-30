@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -54,3 +55,6 @@ class EufySdkData:
     # Who last switched each station's mode, from the mode-switch push ({sn:
     # {changed_by, changed_via}}). Outside the polled state for the same reason.
     arming_changes: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # The last recordings fetched for playback, newest use last ({path: mp4}). Emptied
+    # each time the bridge connects: an updated bridge can make a different file.
+    recordings: OrderedDict[str, bytes] = field(default_factory=OrderedDict)
