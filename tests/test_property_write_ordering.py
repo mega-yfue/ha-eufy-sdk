@@ -343,6 +343,18 @@ class TestUnreportedWritableProperty(IsolatedAsyncioTestCase):
         entity.coordinator.data["camera"]["state"]["imageFlipped"] = False
         assert entity.prop_value is False
 
+    async def test_a_default_does_not_replace_the_written_value(self) -> None:
+        """A default standing in for a report is not a report, until it changes."""
+        entity = self._entity(reported=False)
+        state = entity.coordinator.data["camera"]["state"]
+        state["imageFlipped"] = True
+        await entity.write(False)
+        assert entity.prop_value is False
+        await entity.write(True)
+        assert entity.prop_value is True
+        state["imageFlipped"] = False
+        assert entity.prop_value is False
+
     async def test_a_reported_setting_still_reconciles_after_a_write(self) -> None:
         """A setting the device reports keeps the post-write refresh."""
         entity = self._entity(reported=True)
