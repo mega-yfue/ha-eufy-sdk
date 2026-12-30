@@ -68,6 +68,12 @@ class WriteOnlySwitchTests(IsolatedAsyncioTestCase):
         await _added(entity, switch, SimpleNamespace(state="on"))
         assert entity.is_on is True
 
+    async def test_restored_over_a_default(self) -> None:
+        entity = EufySdkSwitch(_coordinator({"motionTracking": True}), SN, TRACKING)
+        assert entity.is_on is True
+        await _added(entity, switch, SimpleNamespace(state="off"))
+        assert entity.is_on is False
+
     async def test_a_reported_switch_is_neither_assumed_nor_restored(self) -> None:
         entity = EufySdkSwitch(_coordinator({"statusLed": False}), SN, REPORTED)
         assert entity.assumed_state is False

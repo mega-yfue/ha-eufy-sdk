@@ -485,6 +485,9 @@ class EufySdkPropertyEntity(EufySdkDeviceEntity):
     # every per-bit switch reading "Ai Detect Type", say.
     _named_by_translation = False
 
+    # The live value a held write replaced, see `prop_value`.
+    _assumed_over: Any = None
+
     def __init__(
         self,
         coordinator: EufySdkDataUpdateCoordinator,
@@ -562,9 +565,12 @@ class EufySdkPropertyEntity(EufySdkDeviceEntity):
     def prop_value(self) -> Any:
         """The held optimistic value if set, else the device's live state."""
         live = self.device.get("state", {}).get(self._prop)
-        # A write-only setting has no live state to fall back to, so the written value
-        # is held. Should the device start reporting one, its report wins.
-        if self._assumed_value is not None and (live is None or not self.write_only):
+        # A write-only setting's live state is empty, or a default that stands in for a
+        # report, so the written value is held while that stays as it was. Should the
+        # device start reporting one, its report wins.
+        if self._assumed_value is not None and (
+            not self.write_only or live == self._assumed_over
+        ):
             return self._assumed_value
         return live
 
@@ -597,6 +603,7 @@ class EufySdkPropertyEntity(EufySdkDeviceEntity):
 
         if latest_write and not report_arrived:
             self._assumed_value = value
+            self._assumed_over = self.device.get("state", {}).get(self._prop)
             self._optimistic_owner = owner
             self.async_write_ha_state()
 

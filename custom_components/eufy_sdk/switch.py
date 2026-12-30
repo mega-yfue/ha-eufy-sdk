@@ -202,6 +202,7 @@ class EufySdkSwitch(EufySdkPropertyEntity, SwitchEntity, RestoreEntity):
             return
         last = await self.async_get_last_state()
         if last is not None and last.state in ("on", "off"):
+            self._assumed_over = self.prop_value
             self._assumed_value = last.state == "on"
 
     @property
