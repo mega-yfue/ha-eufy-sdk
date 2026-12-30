@@ -87,6 +87,23 @@ class TestLockRefreshStatus(IsolatedAsyncioTestCase):
         assert self._status_calls() == TWO_READS
         assert self.entity.is_locked is True
 
+    async def test_alarm_asks_the_lock(self) -> None:
+        """An alarm push says nothing about the bolt, so the lock is asked."""
+        await self._add()
+        self.client.action.return_value = False
+        self.hass.bus.async_fire(
+            EVENT_TYPE,
+            {
+                "event": "lockAlarm",
+                "deviceSn": LOCK,
+                "eventType": 519,
+                "alarm": "LOCK_MECHANICAL_ANOMALY",
+            },
+        )
+        await self.hass.async_block_till_done()
+        assert self._status_calls() == TWO_READS
+        assert self.entity.is_locked is False
+
     async def test_decoded_report_needs_no_read(self) -> None:
         """A report that carries locked is applied directly."""
         await self._add()

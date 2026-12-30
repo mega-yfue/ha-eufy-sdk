@@ -8,7 +8,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.const import STATE_ON, EntityCategory
+from homeassistant.const import STATE_OFF, STATE_ON, EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -25,11 +25,15 @@ from .entity import (
     solix_device_info,
 )
 from .pushmap import (
+    LOCK_ALARM_EVENT,
+    LOCK_ALARM_JAMMED,
+    LOCK_LOCKED,
     MOTION_EVENTS,
     PACKAGE_CLEARED_EVENT,
     PACKAGE_PRESENT_EVENTS,
     PUSH_AUTO_OFF_SECONDS,
     PUSH_BINARY_SENSORS,
+    decode_lock_event,
 )
 
 if TYPE_CHECKING:
@@ -112,6 +116,12 @@ async def async_setup_entry(
         EufyPackageBinarySensor(coordinator, sn)
         for sn, dev in coordinator.data.items()
         if "doorbell" in dev.get("capabilities", [])
+    )
+    # A "Jammed" sensor per smart lock: latched by the lock's own alarm push.
+    entities.extend(
+        EufyLockJammedBinarySensor(coordinator, sn)
+        for sn, dev in coordinator.data.items()
+        if has_capability(dev, "lock")
     )
     # An "Online" sensor per camera, plus any other device that reports the cloud's
     # `deviceStatus`. The device's other entities go unavailable while it is offline;
@@ -326,6 +336,51 @@ class EufyPackageBinarySensor(EufySdkDeviceEntity, BinarySensorEntity, RestoreEn
             self._attr_is_on = False
         else:
             return
+        self.async_write_ha_state()
+
+
+class EufyLockJammedBinarySensor(
+    EufySdkDeviceEntity, BinarySensorEntity, RestoreEntity
+):
+    """
+    ON after a smart lock reports that its bolt could not extend fully.
+
+    No push says the problem is over, so it stays on until the lock next reports
+    itself locked; an unlock proves nothing about the bolt extending. Push is the only
+    source: unknown until the first report, and restored across restarts.
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_translation_key = "lock_jammed"
+
+    def __init__(self, coordinator: EufySdkDataUpdateCoordinator, sn: str) -> None:
+        """Bind to a lock serial."""
+        super().__init__(coordinator, sn)
+        self._attr_unique_id = f"{sn}_lock_jammed"
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last state, then follow this lock's reports."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in (STATE_ON, STATE_OFF):
+            self._attr_is_on = last.state == STATE_ON
+        self.async_on_remove(self.hass.bus.async_listen(EVENT_TYPE, self._handle_event))
+
+    @callback
+    def _handle_event(self, event: Event) -> None:
+        """Latch on at the alarm, clear once the lock reports itself locked."""
+        data = event.data
+        if data.get("deviceSn") != self._sn:
+            return
+        if data.get("event") == LOCK_ALARM_EVENT:
+            if data.get("alarm") != LOCK_ALARM_JAMMED:
+                return
+            self._attr_is_on = True
+        else:
+            decoded = decode_lock_event(data)
+            if decoded is None or decoded[0] != LOCK_LOCKED:
+                return
+            self._attr_is_on = False
         self.async_write_ha_state()
 
 

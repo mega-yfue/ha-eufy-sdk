@@ -9,6 +9,9 @@
       },
       "package": {
         "name": "Paczka"
+      },
+      "lock_jammed": {
+        "name": "Zacięcie"
       }
     },
     "button": {

@@ -9,6 +9,9 @@
       },
       "package": {
         "name": "Pakket"
+      },
+      "lock_jammed": {
+        "name": "Geblokkeerd"
       }
     },
     "button": {
