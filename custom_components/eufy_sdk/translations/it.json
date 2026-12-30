@@ -9,6 +9,9 @@
       },
       "package": {
         "name": "Pacco"
+      },
+      "lock_jammed": {
+        "name": "Bloccata"
       }
     },
     "button": {

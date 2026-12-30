@@ -126,6 +126,12 @@ LOCK_METHODS: tuple[str, ...] = tuple(
 )
 
 
+# A smart lock's alarm push (eufy-sdk 0.9.0+; older ones sent it as a bare `lockState`).
+# `alarm` names it. This one means the bolt could not extend fully.
+LOCK_ALARM_EVENT = "lockAlarm"
+LOCK_ALARM_JAMMED = "LOCK_MECHANICAL_ANOMALY"
+
+
 def decode_lock_event(data: dict) -> tuple[str, str | None, str | None] | None:
     """
     Decode a `lockState` push into (event_type, method, user), or None.

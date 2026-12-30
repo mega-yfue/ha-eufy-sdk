@@ -17,6 +17,7 @@ from homeassistant.helpers.event import async_call_later
 
 from .const import EVENT_TYPE, LOGGER
 from .entity import EufySdkDeviceEntity, has_action, has_capability
+from .pushmap import LOCK_ALARM_EVENT, LOCK_EVENT
 
 LOCK_OWNED_PROPS = frozenset({"locked"})
 
@@ -148,7 +149,9 @@ class EufySdkLock(EufySdkDeviceEntity, LockEntity):
     def _handle_event(self, event: Event) -> None:
         """Apply a reported lock transition and release any optimistic hold."""
         data = event.data
-        if data.get("event") != "lockState" or data.get("deviceSn") != self._sn:
+        if data.get("deviceSn") != self._sn:
+            return
+        if data.get("event") not in (LOCK_EVENT, LOCK_ALARM_EVENT):
             return
         locked = data.get("locked")
         if not isinstance(locked, bool):

@@ -9,6 +9,9 @@
       },
       "package": {
         "name": "Package"
+      },
+      "lock_jammed": {
+        "name": "Jammed"
       }
     },
     "button": {
