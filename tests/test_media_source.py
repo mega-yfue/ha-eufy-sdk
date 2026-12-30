@@ -4,6 +4,7 @@ import asyncio
 import socket
 import unittest
 import zoneinfo
+from collections import OrderedDict
 from http import HTTPStatus
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -91,7 +92,9 @@ def _entry(entry_id: str, port: int, devices: dict) -> SimpleNamespace:
         domain=DOMAIN,
         state=ConfigEntryState.LOADED,
         data={"host": "127.0.0.1", "port": port},
-        runtime_data=SimpleNamespace(coordinator=SimpleNamespace(data=devices)),
+        runtime_data=SimpleNamespace(
+            coordinator=SimpleNamespace(data=devices), recordings=OrderedDict()
+        ),
     )
 
 
