@@ -59,6 +59,11 @@ Entities are built from what each device reports, so you only get what your hard
 bridge — it ships only in the bridge's `dev`/beta image. With that build, Solix devices appear as
 sensors. The eufyMake 3D printer isn't supported yet.
 
+After a dropped WebSocket, Home Assistant tries to reconnect immediately. If the bridge
+refuses the connection, the integration waits up to ten seconds between attempts for
+about two minutes, then one minute at a time. Connection attempts can take additional
+time. Events sent while disconnected are not replayed.
+
 ## Detection switches on NVR cameras
 
 On T8E00 and T8P10 cameras connected to a T8N00, the five detection switches keep their

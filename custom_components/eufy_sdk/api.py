@@ -189,13 +189,15 @@ class EufySdkApiClient:
 
     async def _reconnect(self) -> None:
         """Reopen the WebSocket with capped backoff until closed/connected."""
-        delay = 1
+        # Bridge restarts can take just over a minute. Split the long waits
+        # while preserving the attempts at 15, 31, 63 and 123 s for quick
+        # refusals. A prolonged outage still gets one retry per minute.
+        waits = iter((1, 2, 4) + (8,) * 7 + (10,) * 6)
         while not self._closing and not self.connected:
             try:
                 await self.connect()
             except EufySdkApiClientCommunicationError:
-                await asyncio.sleep(delay)
-                delay = min(delay * 2, 60)
+                await asyncio.sleep(next(waits, 60))
             else:
                 # Back up after a drop — let the coordinator recover entities now, not
                 # at the next poll.
