@@ -228,6 +228,21 @@ reads the bridge's RTSP restream, which carries the talk channel:
 A camera added after the bridge started gets the talk channel after the bridge's next
 restart.
 
+### With the WebRTC Camera card
+
+The [WebRTC Camera](https://github.com/AlexxIT/WebRTC) card can use the bridge's restream too. Ask
+for Opus in its address, or the picture plays without the camera's sound: the plain address offers
+AAC, which WebRTC cannot play.
+
+```yaml
+type: custom:webrtc-camera
+url: rtsp://<bridge host>:8554/<camera serial>?video&audio=opus&backchannel=1
+media: video,audio,microphone
+```
+
+Use port 8564 with the dev add-on. `backchannel=1` adds the talk channel, so leave it and
+`microphone` out for a camera that cannot talk. Browsers allow the microphone only over HTTPS.
+
 ## Live output resolution
 
 In the integration options, **Live video output resolution** selects **Default output**
