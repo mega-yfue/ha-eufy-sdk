@@ -47,6 +47,9 @@ Entities are built from what each device reports, so you only get what your hard
 - **Lights** — eufy smart lights (on/off, brightness, and RGB colour where supported).
 - **Sensors** — battery %, signal, and per-device state.
 - **Switches, selects & numbers** — e.g. privacy/enabled, night vision, video/recording quality.
+- **Camera presets** — on pan/tilt cameras with stored positions, a *Preset* select and a *Go to preset*
+  button. Choosing a preset only picks the position; pressing **Go to preset** moves the camera. Save
+  positions in the eufy app.
 - **Locks** — where the account exposes a supported lock.
 - **Dog cameras** — a *Last toss at* time where the camera reports it, and a *Toss treat* button with a
   *Toss distance* select where the bridge lists the `toss` action (the eufy Pet Camera D605). Choosing a
