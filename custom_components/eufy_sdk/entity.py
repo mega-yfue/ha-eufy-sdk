@@ -344,8 +344,17 @@ def device_online(record: dict | None, now_ms: float | None = None) -> bool | No
     return not device_offline(rec, now_ms)
 
 
+# Properties whose own name does not say what they are: the doorbell's indoor chime.
+_LABELS = {
+    "dingdongVolume": "Chime volume",
+    "dingdongRingtone": "Chime ringtone",
+}
+
+
 def label_for(prop: str) -> str:
     """Turn a camelCase name into a human label ('statusLed' -> 'Status Led')."""
+    if label := _LABELS.get(prop):
+        return label
     spaced = re.sub(r"(?<!^)(?=[A-Z])", " ", prop)
     return spaced[:1].upper() + spaced[1:]
 
