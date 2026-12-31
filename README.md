@@ -64,6 +64,22 @@ refuses the connection, the integration waits up to ten seconds between attempts
 about two minutes, then one minute at a time. Connection attempts can take additional
 time. Events sent while disconnected are not replayed.
 
+## Motion needs notifications in the eufy app
+
+Most detections reach Home Assistant through the notification eufy sends to its app. If
+notifications are off for a device in the current security mode, its motion never arrives,
+even though the eufy app records it. Motion sensors such as the T8910 and T90M0 depend on
+this completely.
+
+In the eufy app, edit **each** security mode you use and turn on the push notification for
+the device. Turning on the reaction to motion alone isn't enough. You can still silence the
+eufy app in your phone's own settings.
+
+For a T8910 on a HomeBase 3 there is an alternative that works with notifications off: the
+bridge can read motion from the station's history with `EUFY_MOTION_HISTORY_POLL_MS` (in the
+dev add-on, the `motion_history_poll_ms` option). Motion then arrives up to about a minute
+late.
+
 ## Detection switches on NVR cameras
 
 On T8E00 and T8P10 cameras connected to a T8N00, the five detection switches keep their
