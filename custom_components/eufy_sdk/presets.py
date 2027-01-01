@@ -33,6 +33,15 @@ if TYPE_CHECKING:
 # frame the shot while watching it. The SDK does expose a save verb, but it was never
 # seen to work here, and a control that quietly does nothing is worse than none.
 ACTION_GOTO = "preset.preview"
+# From eufy-sdk 0.8.0 (bridge 0.10.0) `preset.goto` sends 6035 and moves the camera,
+# and `preset.preview` is gone. A bridge without `preset.preview` is one of those, so
+# only there is `preset.goto` sent: on an older bridge it would save the preset.
+ACTION_GOTO_SDK08 = "preset.goto"
+
+
+def missing_action(err: Exception, action: str) -> bool:
+    """Return whether the bridge refused `action` because its SDK has no such action."""
+    return f"no action '{action}'" in str(err)
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from homeassistant.components.event import (
@@ -13,7 +14,8 @@ from homeassistant.components.event import (
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
-from .const import EVENT_TYPE
+from .api import EufySdkApiClientError
+from .const import EVENT_TYPE, LOGGER
 from .entity import EufySdkDeviceEntity, has_capability
 from .pushmap import (
     DETECTION_CAPABILITIES,
@@ -24,6 +26,13 @@ from .pushmap import (
     LOCK_UNLOCKED,
     decode_lock_event,
 )
+
+# How often a polled entity (only EufySdkRecordedPersonEvent) reads the bridge.
+SCAN_INTERVAL = timedelta(seconds=30)
+# A name is stored some time after its recording starts; older ones are past visits.
+RECORDING_MAX_AGE = timedelta(seconds=90)
+# Further ahead of our clock, a recording is skipped rather than reported hours late.
+CLOCK_SKEW_MAX = timedelta(minutes=2)
 
 if TYPE_CHECKING:
     from homeassistant.core import Event, HomeAssistant
@@ -43,6 +52,8 @@ async def async_setup_entry(
     entities: list[EventEntity] = []
     for sn, dev in coordinator.data.items():
         caps = set(dev.get("capabilities", []))
+        if dev.get("personHistory") is True:
+            entities.append(EufySdkRecordedPersonEvent(coordinator, sn))
         if "doorbell" in caps:
             entities.append(EufySdkDoorbellEvent(coordinator, sn))
         if caps & DETECTION_CAPABILITIES:
@@ -50,6 +61,88 @@ async def async_setup_entry(
         if has_capability(dev, "lock"):
             entities.append(EufySdkLockEvent(coordinator, sn))
     async_add_entities(entities)
+
+
+class EufySdkRecordedPersonEvent(EufySdkDeviceEntity, EventEntity):
+    """
+    A person the station recognised in a new recording, without needing a push.
+
+    Polled every SCAN_INTERVAL while the user has enabled the entity. A recording is
+    reported once, when its name is known, and only if it started after this entity did
+    and at most RECORDING_MAX_AGE ago, so past visits are never replayed.
+    """
+
+    _attr_entity_registry_enabled_default = False
+    _attr_translation_key = "recorded_person"
+    _attr_event_types = ("recognized",)
+
+    def __init__(self, coordinator: EufySdkDataUpdateCoordinator, sn: str) -> None:
+        """Ignore every recording that started before now."""
+        super().__init__(coordinator, sn)
+        self._attr_unique_id = f"{sn}_recorded_person"
+        self._since = dt_util.utcnow()
+        self._reported: dict[str, datetime] = {}
+        self._clock_warned = False
+
+    @property
+    def should_poll(self) -> bool:
+        """Poll the recordings, which the coordinator does not carry."""
+        return True
+
+    async def async_update(self) -> None:
+        """Fire for each newly recognised person, oldest recording first."""
+        try:
+            records = await self.client.person_history(self._sn)
+        except (EufySdkApiClientError, OSError, TimeoutError) as err:
+            LOGGER.debug("Person history of %s unavailable: %s", self._sn, err)
+            return
+        now = dt_util.utcnow()
+        since = max(self._since, now - RECORDING_MAX_AGE)
+        latest = now + CLOCK_SKEW_MAX
+        self._reported = {k: at for k, at in self._reported.items() if at >= since}
+        named = [
+            (at, record["recordId"], record["personName"])
+            for record in records
+            if record.get("personName") and (at := _recorded_at(record))
+        ]
+        for at, record_id, name in sorted(named):
+            # A station clock slightly ahead: wait until ours has caught up.
+            if at < since or record_id in self._reported or now < at <= latest:
+                continue
+            self._reported[record_id] = at
+            if at > latest:
+                self._warn_clock(at - now)
+                continue
+            self._trigger_event(
+                "recognized",
+                {
+                    "record_id": record_id,
+                    "person_name": name,
+                    "recorded_at": at.isoformat(),
+                },
+            )
+            self.async_write_ha_state()
+
+    def _warn_clock(self, ahead: timedelta) -> None:
+        """Say once that recordings are skipped because the station's clock is wrong."""
+        if not self._clock_warned:
+            LOGGER.warning(
+                "Recordings of %s are dated %s ahead, so recognized persons are not "
+                "reported. Check the station's clock and time zone",
+                self._sn,
+                ahead,
+            )
+        self._clock_warned = True
+
+
+def _recorded_at(record: dict) -> datetime | None:
+    """Return when a recording started (UTC), None without a usable time and zone."""
+    try:
+        return datetime.strptime(
+            f"{record.get('startTime')}{record.get('timeZone')}", "%Y-%m-%d %H:%M:%S%z"
+        ).astimezone(UTC)
+    except ValueError:
+        return None
 
 
 class _EufySdkBusEvent(EufySdkDeviceEntity, EventEntity):

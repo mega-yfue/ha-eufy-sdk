@@ -47,13 +47,51 @@ Entities are built from what each device reports, so you only get what your hard
 - **Lights** — eufy smart lights (on/off, brightness, and RGB colour where supported).
 - **Sensors** — battery %, signal, and per-device state.
 - **Switches, selects & numbers** — e.g. privacy/enabled, night vision, video/recording quality.
+- **Camera presets** — on pan/tilt cameras with stored positions, a *Preset* select and a *Go to preset*
+  button. Choosing a preset only picks the position; pressing **Go to preset** moves the camera. Save
+  positions in the eufy app.
 - **Locks** — where the account exposes a supported lock.
+- **Dog cameras** — a *Last toss at* time where the camera reports it, and a *Toss treat* button with a
+  *Toss distance* select where the bridge lists the `toss` action (the eufy Pet Camera D605). Choosing a
+  distance sends nothing; each press of **Toss treat** submits one toss request, never repeated. The
+  *Last toss at* time moving afterwards is the camera reporting the toss.
 - **Robot vacuums & lawn mowers** — recognised and surfaced as sensors, switches, and buttons.
   There's no dedicated HA vacuum/mower card yet (start/dock live as controls, not a robot entity).
 
 **Anker Solix** (power stations / smart meter) is a **separate account** and is **not** in the public
 bridge — it ships only in the bridge's `dev`/beta image. With that build, Solix devices appear as
 sensors. The eufyMake 3D printer isn't supported yet.
+
+After a dropped WebSocket, Home Assistant tries to reconnect immediately. If the bridge
+refuses the connection, the integration waits up to ten seconds between attempts for
+about two minutes, then one minute at a time. Connection attempts can take additional
+time. Events sent while disconnected are not replayed.
+
+## Motion needs notifications in the eufy app
+
+Most detections reach Home Assistant through the notification eufy sends to its app. If
+notifications are off for a device in the current security mode, its motion never arrives,
+even though the eufy app records it. Motion sensors such as the T8910 and T90M0 depend on
+this completely.
+
+In the eufy app, edit **each** security mode you use and turn on the push notification for
+the device. Turning on the reaction to motion alone isn't enough. You can still silence the
+eufy app in your phone's own settings.
+
+For a T8910 on a HomeBase 3 there is an alternative that works with notifications off: the
+bridge can read motion from the station's history with `EUFY_MOTION_HISTORY_POLL_MS` (in the
+dev add-on, the `motion_history_poll_ms` option). Motion then arrives up to about a minute
+late.
+
+## Detection switches on NVR cameras
+
+On T8E00 and T8P10 cameras connected to a T8N00, the five detection switches keep their
+entity IDs and report the current selections. Human detection and face recognition are
+separate settings. Incomplete selections or an uncertain recorder binding show as unknown.
+
+The switches are read-only until the SDK can [write the complete rule](https://github.com/mega-yfue/eufy-sdk/issues/828).
+On, off and toggle actions raise an error before any command is sent.
+Change these settings in the eufy app so the recorder keeps its notification rules.
 
 ## Optical views
 
@@ -180,6 +218,54 @@ properties and write-only settings retain their existing behavior. Older bridges
 without `decodedState` continue through the legacy raw-state path. This does not
 add a decoded event stream, increase the configured polling frequency, or guarantee
 that a snapshot is a fresh physical device confirmation.
+
+## Recognized person in recording
+
+For cameras on an NVR S4 with face recognition: an event entity that fires when the
+station has recognized someone in a new recording, also with push notifications off.
+
+1. Set `EUFY_NVR_PERSON_HISTORY=1` on the bridge (the add-on needs an option for it,
+   [add-on #102](https://github.com/mega-yfue/ha-eufy-sdk-addon/pull/102)). Every client
+   of the bridge can then read the names, so use it on a trusted network.
+2. Enable **Recognized person in recording** on each camera you want it for.
+
+The event carries `person_name`, `record_id` and `recorded_at` (UTC), and Home Assistant
+keeps them in its history. It is checked every 30 seconds and reports recordings up to
+90 seconds old, so it comes after the visit. Recordings from before Home Assistant
+started, and faces the station can't match to one named person, are not reported. A push
+can report the same visit, so use one of the two per automation. Never use it to unlock
+a door.
+
+## Two-way audio
+
+Home Assistant 2026.11 and later can talk through a camera from its live view, over
+WebRTC, with the **two-way audio** preview feature turned on in **Settings → System →
+Labs**. A camera offers it when the bridge reports that it takes talkback and its live view
+reads the bridge's RTSP restream, which carries the talk channel:
+
+- **Mains cameras** that can talk get it without any setting.
+- **Battery cameras and doorbells** read the bridge's direct video feed by default, which
+  has no talk channel. Turn on **Two-way audio on battery cameras** in the integration
+  options to move the ones that can talk to the restream. Their first live view after the
+  camera sleeps can then take longer to start.
+
+A camera added after the bridge started gets the talk channel after the bridge's next
+restart.
+
+### With the WebRTC Camera card
+
+The [WebRTC Camera](https://github.com/AlexxIT/WebRTC) card can use the bridge's restream too. Ask
+for Opus in its address, or the picture plays without the camera's sound: the plain address offers
+AAC, which WebRTC cannot play.
+
+```yaml
+type: custom:webrtc-camera
+url: rtsp://<bridge host>:8554/<camera serial>?video&audio=opus&backchannel=1
+media: video,audio,microphone
+```
+
+Use port 8564 with the dev add-on. `backchannel=1` adds the talk channel, so leave it and
+`microphone` out for a camera that cannot talk. Browsers allow the microphone only over HTTPS.
 
 ## Live output resolution
 

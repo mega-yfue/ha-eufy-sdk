@@ -73,6 +73,12 @@ _REDACT_KEYS = {
         "adminUserId",
         "shortUserId",
         "email",
+        # Unnamed string params some cameras report with credential-like values (a
+        # user / password pair beside 1418), raw and as the bridge names them.
+        "1419",
+        "1420",
+        "param1419",
+        "param1420",
     )
 }
 

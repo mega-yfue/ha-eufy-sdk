@@ -16,7 +16,8 @@ from homeassistant.core import callback
 from homeassistant.helpers.event import async_call_later
 
 from .const import EVENT_TYPE, LOGGER
-from .entity import EufySdkDeviceEntity, has_capability
+from .entity import EufySdkDeviceEntity, has_action, has_capability
+from .pushmap import LOCK_ALARM_EVENT, LOCK_EVENT
 
 LOCK_OWNED_PROPS = frozenset({"locked"})
 
@@ -34,8 +35,10 @@ POST_ACTION_REFRESH_SECS = 20
 
 # A video smart lock answers a live status query (`refreshStatus`, a read-only P2P
 # round-trip). It is asked when the entity is added, after a `lockState` report with
-# no decoded `locked`, and after a command. While the state stays unknown, a poll asks
-# again at most this often, so a sleeping battery lock is not woken on every refresh.
+# no decoded `locked`, and after a command, on a lock whose bridge lists the action
+# (or a bridge too old to list actions at all). While the state stays unknown, a poll
+# asks again at most this often, so a sleeping battery lock is not woken on every
+# refresh.
 REFRESH_STATUS_MIN_INTERVAL_SECS = 600
 
 
@@ -95,6 +98,8 @@ class EufySdkLock(EufySdkDeviceEntity, LockEntity):
         """Start one status query unless one is running or ran too recently."""
         if self._status_query_running or self.hass is None:
             return
+        if not self._offers_refresh_status():
+            return
         now = self.hass.loop.time()
         if (
             rate_limited
@@ -105,6 +110,19 @@ class EufySdkLock(EufySdkDeviceEntity, LockEntity):
         self._status_query_running = True
         self._status_query_last = now
         self.hass.async_create_task(self._query_status())
+
+    def _offers_refresh_status(self) -> bool:
+        """
+        Whether the lock can be asked for its state.
+
+        The SDK offers `refreshStatus` on video smart locks only; Wi-Fi locks such as
+        the C30 and C33 have no such read (ha-eufy-sdk#208). A bridge that predates the
+        `actions` field is still asked, as before.
+        """
+        record = self.coordinator.data.get(self._sn)
+        if not isinstance((record or {}).get("actions"), dict):
+            return True
+        return has_action(record, "lock", "refreshStatus")
 
     async def _query_status(self) -> None:
         """Read the lock's own state; keep the current value if it gives none."""
@@ -131,7 +149,9 @@ class EufySdkLock(EufySdkDeviceEntity, LockEntity):
     def _handle_event(self, event: Event) -> None:
         """Apply a reported lock transition and release any optimistic hold."""
         data = event.data
-        if data.get("event") != "lockState" or data.get("deviceSn") != self._sn:
+        if data.get("deviceSn") != self._sn:
+            return
+        if data.get("event") not in (LOCK_EVENT, LOCK_ALARM_EVENT):
             return
         locked = data.get("locked")
         if not isinstance(locked, bool):

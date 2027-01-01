@@ -224,11 +224,14 @@ def _coordinator(devices: dict[str, dict[str, Any]]) -> SimpleNamespace:
         properties={sn: [] for sn in devices},
         client=Mock(),
     )
-    entry = SimpleNamespace(runtime_data=runtime_data)
+    entry = SimpleNamespace(
+        runtime_data=runtime_data, async_on_unload=lambda _unsub: None
+    )
     coordinator = SimpleNamespace(
         config_entry=entry,
         data=devices,
         solix_devices={},
+        async_add_listener=lambda _cb: lambda: None,
     )
     runtime_data.coordinator = coordinator
     return coordinator
