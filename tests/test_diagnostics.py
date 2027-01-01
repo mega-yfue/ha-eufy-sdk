@@ -67,6 +67,19 @@ class RedactionTests(unittest.TestCase):
         self.assertEqual(out["hbWifi"]["bssid"], REDACTED)
         self.assertEqual(out["state"]["ipAddress"], REDACTED)
 
+    def test_credential_like_params_1419_1420_are_redacted(self) -> None:
+        out = _redact(
+            {
+                "state": {"param1418": 2, "param1419": "user", "param1420": "pw"},
+                "params": {"1419": "user", "1420": "pw", "1418": "2"},
+            }
+        )
+        self.assertEqual(out["state"]["param1419"], REDACTED)
+        self.assertEqual(out["state"]["param1420"], REDACTED)
+        self.assertEqual(out["params"]["1419"], REDACTED)
+        self.assertEqual(out["params"]["1420"], REDACTED)
+        self.assertEqual(out["state"]["param1418"], 2)
+
     def test_key_matching_is_case_insensitive(self) -> None:
         out = _redact({"SN": "x", "Name": "y", "Account_Id": "z", "accountName": "w"})
         self.assertEqual(set(out.values()), {REDACTED})

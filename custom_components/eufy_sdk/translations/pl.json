@@ -9,6 +9,9 @@
       },
       "package": {
         "name": "Paczka"
+      },
+      "lock_jammed": {
+        "name": "Zacięcie"
       }
     },
     "button": {
@@ -33,11 +36,17 @@
       "ptz_calibrate": {
         "name": "Kalibruj obrót i pochylenie"
       },
+      "play_quick_response": {
+        "name": "Odtwórz szybką odpowiedź"
+      },
       "preset_goto": {
         "name": "Przejdź do zapisanej pozycji"
       },
       "open_lid": {
         "name": "Otwórz pokrywę"
+      },
+      "toss_treat": {
+        "name": "Rzuć przysmak"
       },
       "take_screenshot": {
         "name": "Zrób zrzut ekranu"
@@ -47,6 +56,16 @@
       }
     },
     "event": {
+      "recorded_person": {
+        "name": "Rozpoznana osoba na nagraniu",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "recognized": "Rozpoznano"
+            }
+          }
+        }
+      },
       "doorbell": {
         "name": "Dzwonek do drzwi"
       },
@@ -95,6 +114,9 @@
       }
     },
     "select": {
+      "quick_response": {
+        "name": "Szybka odpowiedź"
+      },
       "preset": {
         "name": "Zapisana pozycja"
       },
@@ -106,6 +128,17 @@
           "stored": "Zapisany obraz",
           "live": "Na żywo",
           "screen": "Ostatni widok (ostatnio oglądany obraz)"
+        }
+      },
+      "zoom": {
+        "name": "Powiększenie"
+      },
+      "toss_distance": {
+        "name": "Odległość rzutu",
+        "state": {
+          "near": "Blisko",
+          "middle": "Średnio",
+          "far": "Daleko"
         }
       }
     },
@@ -156,6 +189,12 @@
       },
       "face_recognition": {
         "name": "Rozpoznawanie twarzy"
+      },
+      "detect_other_motions": {
+        "name": "Wykrywaj pozostały ruch"
+      },
+      "h264_live": {
+        "name": "Konwertuj podgląd na żywo do H.264"
       }
     }
   },
@@ -225,18 +264,26 @@
         "data": {
           "poll_interval_minutes": "Interwał odpytywania chmury (minuty)",
           "soc_refresh_seconds": "Odświeżanie limitów SOC Solarbanka (sekundy)",
-          "live_output_resolution": "Rozdzielczość obrazu na żywo"
+          "live_output_resolution": "Rozdzielczość obrazu na żywo",
+          "battery_two_way_audio": "Dwukierunkowe audio w kamerach na baterię"
         },
         "data_description": {
           "soc_refresh_seconds": "Jak często HA ponownie odczytuje z chmury limity rozładowania/ładowania Solarbanka, aby zmiana wprowadzona w aplikacji była widoczna na suwakach. Dotyczy tylko posiadaczy Solarbanka.",
-          "live_output_resolution": "Używaj Full HD dla źródeł obrazu, które je udostępniają. Pozostałe kamery zachowują domyślną rozdzielczość. Nie zmienia to jakości nagrywania ani ustawienia w aplikacji eufy."
+          "live_output_resolution": "Używaj Full HD dla źródeł obrazu, które je udostępniają. Pozostałe kamery zachowują domyślną rozdzielczość. Nie zmienia to jakości nagrywania ani ustawienia w aplikacji eufy.",
+          "battery_two_way_audio": "Pozwala mówić przez kamery i dzwonki na baterię, które to obsługują (wymaga funkcji podglądu dwukierunkowego audio w Home Assistant Labs). Podgląd na żywo korzysta wtedy z restreamu RTSP mostka, który przenosi kanał mowy, więc pierwszy podgląd po uśpieniu kamery może uruchamiać się dłużej. Kamery zasilane z sieci, które obsługują mowę, mają dwukierunkowe audio bez tej opcji."
         }
       }
     }
   },
   "exceptions": {
+    "quick_response_none": {
+      "message": "Nie wybrano szybkiej odpowiedzi: dzwonek nie przesłał jeszcze listy swoich szybkich odpowiedzi. Lista jest odczytywana, gdy dzwonek transmituje obraz na żywo."
+    },
     "preset_empty": {
       "message": "Zapisana pozycja {slot} jest pusta. Najpierw zapisz w niej położenie w aplikacji eufy."
+    },
+    "motion_light_unsupported": {
+      "message": "{entity_id} nie może ustawić światła aktywowanego ruchem: most nie udostępnia setAutoSpotlight dla tej kamery."
     }
   },
   "device_automation": {
@@ -289,6 +336,26 @@
       "options": {
         "default": "Domyślna rozdzielczość",
         "1080p": "Full HD (1080p)"
+      }
+    }
+  },
+  "services": {
+    "set_motion_activated_light": {
+      "name": "Ustaw światło aktywowane ruchem",
+      "description": "Włącz lub wyłącz światło kamery aktywowane ruchem oraz ustaw jego jasność i czas świecenia. Kamera przyjmuje całe ustawienie naraz i nigdy go nie odsyła, więc pominięte pola wracają do wartości domyślnych.",
+      "fields": {
+        "enabled": {
+          "name": "Włączone",
+          "description": "Czy światło ma się włączać, gdy kamera wykryje ruch."
+        },
+        "brightness": {
+          "name": "Jasność",
+          "description": "Jasność światła po włączeniu przez ruch."
+        },
+        "duration": {
+          "name": "Czas świecenia",
+          "description": "Jak długo światło świeci po wykryciu ruchu, w sekundach."
+        }
       }
     }
   }

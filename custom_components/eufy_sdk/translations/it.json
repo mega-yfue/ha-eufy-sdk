@@ -9,6 +9,9 @@
       },
       "package": {
         "name": "Pacco"
+      },
+      "lock_jammed": {
+        "name": "Bloccata"
       }
     },
     "button": {
@@ -47,6 +50,14 @@
       }
     },
     "event": {
+      "recorded_person": {
+        "name": "Persona riconosciuta nella registrazione",
+        "state_attributes": {
+          "event_type": {
+            "state": { "recognized": "Riconosciuta" }
+          }
+        }
+      },
       "doorbell": {
         "name": "Campanello"
       },

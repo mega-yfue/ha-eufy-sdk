@@ -9,6 +9,9 @@
       },
       "package": {
         "name": "Pakket"
+      },
+      "lock_jammed": {
+        "name": "Geblokkeerd"
       }
     },
     "button": {
@@ -47,6 +50,14 @@
       }
     },
     "event": {
+      "recorded_person": {
+        "name": "Herkende persoon in opname",
+        "state_attributes": {
+          "event_type": {
+            "state": { "recognized": "Herkend" }
+          }
+        }
+      },
       "doorbell": {
         "name": "Deurbel"
       },

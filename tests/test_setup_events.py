@@ -157,7 +157,10 @@ class ImageVaultEventTests(unittest.IsolatedAsyncioTestCase):
             patch.object(integration, "apply_image_vault") as apply,
         ):
             await integration.async_setup_entry(hass, entry)
+            # A bridge that comes back may be a newer one that makes a different mp4.
+            entry.runtime_data.recordings["clip"] = b"old"
             callbacks[0]({"event": "hello", "imageVault": "no-password"})
+            self.assertEqual(entry.runtime_data.recordings, {})
             callbacks[0]({"event": "imageVault", "state": "ok"})
             callbacks[0]({"event": "hello"})
 

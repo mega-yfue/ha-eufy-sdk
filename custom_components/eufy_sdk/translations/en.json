@@ -9,6 +9,9 @@
       },
       "package": {
         "name": "Package"
+      },
+      "lock_jammed": {
+        "name": "Jammed"
       }
     },
     "button": {
@@ -33,11 +36,17 @@
       "ptz_calibrate": {
         "name": "Calibrate pan and tilt"
       },
+      "play_quick_response": {
+        "name": "Play quick response"
+      },
       "preset_goto": {
         "name": "Go to preset"
       },
       "open_lid": {
         "name": "Open lid"
+      },
+      "toss_treat": {
+        "name": "Toss treat"
       },
       "take_screenshot": {
         "name": "Take Screenshot"
@@ -47,6 +56,16 @@
       }
     },
     "event": {
+      "recorded_person": {
+        "name": "Recognized person in recording",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "recognized": "Recognized"
+            }
+          }
+        }
+      },
       "doorbell": {
         "name": "Doorbell"
       },
@@ -95,6 +114,9 @@
       }
     },
     "select": {
+      "quick_response": {
+        "name": "Quick response"
+      },
       "preset": {
         "name": "Preset"
       },
@@ -106,6 +128,17 @@
           "stored": "Stored",
           "live": "Live",
           "screen": "Last screen (last watched picture)"
+        }
+      },
+      "zoom": {
+        "name": "Zoom"
+      },
+      "toss_distance": {
+        "name": "Toss distance",
+        "state": {
+          "near": "Near",
+          "middle": "Middle",
+          "far": "Far"
         }
       }
     },
@@ -156,6 +189,12 @@
       },
       "face_recognition": {
         "name": "Face recognition"
+      },
+      "detect_other_motions": {
+        "name": "Detect all other motions"
+      },
+      "h264_live": {
+        "name": "Convert live view to H.264"
       }
     }
   },
@@ -225,18 +264,26 @@
         "data": {
           "poll_interval_minutes": "Cloud poll interval (minutes)",
           "soc_refresh_seconds": "Solarbank SOC-limit refresh (seconds)",
-          "live_output_resolution": "Live video output resolution"
+          "live_output_resolution": "Live video output resolution",
+          "battery_two_way_audio": "Two-way audio on battery cameras"
         },
         "data_description": {
           "soc_refresh_seconds": "How often HA re-reads a Solarbank's discharge/charge limits from the cloud, so an app-side change reflects on the sliders. Only applies if you have a Solarbank.",
-          "live_output_resolution": "Use Full HD on media routes that advertise it. Other cameras keep their default output. This does not change recording quality or the eufy app setting."
+          "live_output_resolution": "Use Full HD on media routes that advertise it. Other cameras keep their default output. This does not change recording quality or the eufy app setting.",
+          "battery_two_way_audio": "Let you talk through battery cameras and doorbells that support it (needs the two-way audio preview feature in Home Assistant Labs). Their live view then uses the bridge's RTSP restream, which carries the talk channel, so the first view after the camera sleeps can take longer to start. Mains cameras that support talk get two-way audio without this."
         }
       }
     }
   },
   "exceptions": {
+    "quick_response_none": {
+      "message": "No quick response is selected: the doorbell has not listed its quick responses yet. They are read while it streams."
+    },
     "preset_empty": {
       "message": "Preset {slot} has no stored position. Save one there from the eufy app first."
+    },
+    "motion_light_unsupported": {
+      "message": "{entity_id} can't set a motion-activated light: the bridge offers no setAutoSpotlight for this camera."
     }
   },
   "device_automation": {
@@ -289,6 +336,26 @@
       "options": {
         "default": "Default output",
         "1080p": "Full HD (1080p)"
+      }
+    }
+  },
+  "services": {
+    "set_motion_activated_light": {
+      "name": "Set motion-activated light",
+      "description": "Turn the camera's motion-activated light on or off and set its brightness and how long it stays lit. The camera takes the whole setting at once and never reports it back, so fields left out go back to their defaults.",
+      "fields": {
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether the light comes on when the camera detects motion."
+        },
+        "brightness": {
+          "name": "Brightness",
+          "description": "Brightness of the light when motion turns it on."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long the light stays on after motion, in seconds."
+        }
       }
     }
   }

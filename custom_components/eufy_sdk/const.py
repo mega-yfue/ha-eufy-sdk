@@ -27,6 +27,9 @@ DEFAULT_GO2RTC_RTSP_PORT = 8554
 
 CONF_LIVE_OUTPUT_RESOLUTION = "live_output_resolution"
 DEFAULT_LIVE_OUTPUT_RESOLUTION = "default"
+# Battery cameras that can talk read the bridge's RTSP restream, which carries the talk
+# backchannel, instead of its direct video-only feed.
+CONF_BATTERY_TWO_WAY_AUDIO = "battery_two_way_audio"
 
 # Options: how often the bridge polls the cloud for device state (minutes).
 # Drives both the bridge's cloud poll (config.set) and how often HA reads it.
@@ -59,8 +62,17 @@ PRESET_SLOTS = 8
 # Where the preset select keeps the slots it last read, so they survive a restart.
 ATTR_SLOTS = "slots"
 
+# Where the quick-response select keeps the responses it last read, for a restart.
+ATTR_RESPONSES = "responses"
+
 # How long to leave between re-reads of a camera's preset slots. Reading is P2P and
 # only happens while the camera is already awake for some other reason, so this is
 # not a poll — it just stops a long live view from re-asking on every refresh. Long
 # enough to be free, short enough that a preset added in the eufy app turns up.
 SLOT_REREAD_SECS = 600
+
+# How far a dog camera tosses a treat. The names are the SDK's own argument values, so
+# the chosen option is sent as it is. The camera stores no distance: the eufy app asks
+# for one on every toss, and so the choice lives in Home Assistant.
+TOSS_DISTANCES = ("near", "middle", "far")
+TOSS_DISTANCE_DEFAULT = "middle"

@@ -7,9 +7,12 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.restore_state import RestoreEntity
 
-from .bespoke import BITFIELD_SWITCHES
+from .bespoke import BITFIELD_SWITCHES, NVR_DETECTION_GROUPS
+from .camera import h264_live_default
 from .entity import (
+    EufySdkDeviceEntity,
     EufySdkPropertyEntity,
     EufySolixEntity,
     classify,
@@ -19,6 +22,7 @@ from .entity import (
 )
 from .light import LIGHT_OWNED_PROPS
 from .lock import LOCK_OWNED_PROPS
+from .preload import on_battery_power
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -62,6 +66,13 @@ async def async_setup_entry(
                     for key, bit in bf["bits"].items()
                 )
 
+    # A battery camera's live view, converted to H.264 for browsers without H.265.
+    entities.extend(
+        EufyH264LiveSwitch(coordinator, sn)
+        for sn, dev in coordinator.data.items()
+        if dev.get("stream") and on_battery_power(dev)
+    )
+
     # Anker Solix (separate account): a Solarbank's ambient light — a standalone switch
     # that reflects the device state (ambientLightOn, decoded from the ff09 telemetry).
     entities.extend(
@@ -70,6 +81,54 @@ async def async_setup_entry(
     )
 
     async_add_entities(entities)
+
+
+class EufyH264LiveSwitch(EufySdkDeviceEntity, SwitchEntity, RestoreEntity):
+    """
+    Convert this battery camera's live view to H.264 in Home Assistant's go2rtc.
+
+    A setting of this integration, never sent to the camera: on, the camera entity
+    hands go2rtc its feed as an ``ffmpeg:`` source encoding H.264, which every browser
+    plays; the Home Assistant host pays the encode while someone watches. Takes effect
+    on the next live view. Starts on where the bridge lists the camera in
+    TRANSCODE_H264, otherwise off.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:video-switch"
+    _attr_translation_key = "h264_live"
+
+    def __init__(self, coordinator: EufySdkDataUpdateCoordinator, sn: str) -> None:
+        """Bind to one battery camera."""
+        super().__init__(coordinator, sn)
+        self._attr_unique_id = f"{sn}_h264_live"
+        self._attr_is_on = h264_live_default(coordinator.data.get(sn))
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last choice, else start from the bridge's listing."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in ("on", "off"):
+            self._attr_is_on = last.state == "on"
+        self._publish()
+
+    async def async_turn_on(self, **_: Any) -> None:
+        """Convert the next live view."""
+        self._attr_is_on = True
+        self._publish()
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **_: Any) -> None:
+        """Pass the camera's own codec through again."""
+        self._attr_is_on = False
+        self._publish()
+        self.async_write_ha_state()
+
+    def _publish(self) -> None:
+        """Make the choice available to this entry's camera entity."""
+        self.coordinator.config_entry.runtime_data.h264_live[self._sn] = bool(
+            self._attr_is_on
+        )
 
 
 class EufySolixLightSwitch(EufySolixEntity, SwitchEntity):
@@ -112,8 +171,14 @@ class EufySolixLightSwitch(EufySolixEntity, SwitchEntity):
         self.async_write_ha_state()
 
 
-class EufySdkSwitch(EufySdkPropertyEntity, SwitchEntity):
-    """A writable boolean property as a switch."""
+class EufySdkSwitch(EufySdkPropertyEntity, SwitchEntity, RestoreEntity):
+    """
+    A writable boolean property as a switch.
+
+    A write-only setting (the device never reports it, e.g. motion tracking kept off
+    the params) shows what Home Assistant last set, flagged as assumed (separate on
+    and off controls) and kept across restarts.
+    """
 
     def __init__(
         self,
@@ -127,6 +192,18 @@ class EufySdkSwitch(EufySdkPropertyEntity, SwitchEntity):
             self._attr_entity_category = EntityCategory.CONFIG
         if self._prop == "light" and not spec.get("writeOnly"):
             self._attr_entity_registry_visible_default = False
+        if self.write_only:
+            self._attr_assumed_state = True
+
+    async def async_added_to_hass(self) -> None:
+        """Restore a write-only setting's last value: nothing reads it back."""
+        await super().async_added_to_hass()
+        if not self.write_only or self._assumed_value is not None:
+            return
+        last = await self.async_get_last_state()
+        if last is not None and last.state in ("on", "off"):
+            self._assumed_over = self.prop_value
+            self._assumed_value = last.state == "on"
 
     @property
     def is_on(self) -> bool | None:
@@ -144,7 +221,7 @@ class EufySdkSwitch(EufySdkPropertyEntity, SwitchEntity):
 
 
 class EufyBitmaskSwitch(EufySdkPropertyEntity, SwitchEntity):
-    """One bit of a bitfield property as a switch (writes back the whole mask)."""
+    """One selection of a bitfield property, read-only for grouped NVR rules."""
 
     # Each bit is its own control ("Detect human"), not the parent property, so the
     # generic property label must not be applied over the per-bit name.
@@ -157,25 +234,48 @@ class EufyBitmaskSwitch(EufySdkPropertyEntity, SwitchEntity):
         spec: dict[str, Any],
         bitdef: dict[str, Any],
     ) -> None:
-        """Bind to a single bit of the parent bitfield property ({key, bit, base})."""
+        """Bind to a single bit of the parent bitfield property ({key, bit})."""
         super().__init__(coordinator, sn, spec)
         self._bit: int = bitdef["bit"]
-        self._base: int = bitdef["base"]
         self._attr_unique_id = f"{sn}_{self._prop}_{self._bit}"
         self._attr_translation_key = bitdef["key"]
         self._attr_entity_category = EntityCategory.CONFIG
 
+    def _nvr_detection(self) -> bool | None:
+        """Return None if a recorder camera's binding is uncertain."""
+        if self._prop != "aiDetectType":
+            return False
+        device = self.device
+        if not device:
+            return None
+        if device.get("model") not in ("T8E00", "T8P10"):
+            return False
+        # A partial inventory must not enable generic writes on a recorder.
+        parent = device.get("stationSn")
+        if not isinstance(parent, str):
+            return None
+        model = self.coordinator.data.get(parent, {}).get("model")
+        return model == "T8N00" if isinstance(model, str) and model else None
+
     def _mask(self) -> int:
         """
-        Return the current full bitmask value (falls back to the enable base).
+        Return the full mask only if one bit can be changed independently.
 
-        Refuses when the device reports the value in a shape that isn't a bitmask
-        (a JSON object on some families): writing a bare number back would replace
-        the fields that object carries.
+        Refuses when the value is unknown: the write replaces the whole mask, so a
+        guessed one would reset every other bit. Refuses too when the device reports
+        the value in a shape that isn't a bitmask (a JSON object on some families):
+        writing a bare number back would replace the fields that object carries.
         """
+        if self._nvr_detection() is not False:
+            msg = (
+                "NVR detection classes are read-only. Change them in the eufy app "
+                "to preserve notification settings."
+            )
+            raise HomeAssistantError(msg)
         v = self.prop_value
         if v is None:
-            return self._base
+            msg = f"{self._prop} has not been reported yet; not overwriting it"
+            raise HomeAssistantError(msg)
         mask = _as_mask(v)
         if mask is None:
             msg = (
@@ -187,6 +287,24 @@ class EufyBitmaskSwitch(EufySdkPropertyEntity, SwitchEntity):
     @property
     def is_on(self) -> bool | None:
         """On when this bit is set in the current mask; unknown if it isn't one."""
+        grouped = self._nvr_detection()
+        if grouped is None:
+            return None
+        if grouped:
+            state = self.device.get("state")
+            value = state.get(self._prop) if isinstance(state, dict) else None
+            if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                return None
+            if (
+                sum(
+                    bits
+                    for bits in NVR_DETECTION_GROUPS.values()
+                    if value & bits == bits
+                )
+                != value
+            ):
+                return None
+            return bool(value & NVR_DETECTION_GROUPS[self._bit])
         mask = _as_mask(self.prop_value)
         return None if mask is None else bool(mask & self._bit)
 

@@ -344,8 +344,17 @@ def device_online(record: dict | None, now_ms: float | None = None) -> bool | No
     return not device_offline(rec, now_ms)
 
 
+# Properties whose own name does not say what they are: the doorbell's indoor chime.
+_LABELS = {
+    "dingdongVolume": "Chime volume",
+    "dingdongRingtone": "Chime ringtone",
+}
+
+
 def label_for(prop: str) -> str:
     """Turn a camelCase name into a human label ('statusLed' -> 'Status Led')."""
+    if label := _LABELS.get(prop):
+        return label
     spaced = re.sub(r"(?<!^)(?=[A-Z])", " ", prop)
     return spaced[:1].upper() + spaced[1:]
 
@@ -353,6 +362,53 @@ def label_for(prop: str) -> str:
 def has_capability(record: dict | None, capability: str) -> bool:
     """Whether a device record (from the bridge device list) declares a capability."""
     return capability in (record or {}).get("capabilities", [])
+
+
+def has_action(record: dict | None, accessor: str, action: str) -> bool:
+    """
+    Whether the bridge lists `action` among `accessor`'s actions on the device now.
+
+    The device summary's `actions` maps each capability accessor (`ptz`, `camera`, …)
+    to the `device.action` names the SDK offers on that device at the moment; it
+    follows the device (a camera with a split view drops `zoom` there). A bridge
+    without the field offers nothing through this check.
+    """
+    actions = (record or {}).get("actions")
+    return isinstance(actions, dict) and action in (actions.get(accessor) or [])
+
+
+def _has_action_or_flag(
+    record: dict | None, accessor: str, action: str, flag: str
+) -> bool:
+    """
+    `has_action`, or the legacy boolean `flag` when the record has no `actions`.
+
+    A bridge that predates the `actions` field reports these abilities as flags only.
+    """
+    rec = record or {}
+    if isinstance(rec.get("actions"), dict):
+        return has_action(rec, accessor, action)
+    return bool(rec.get(flag))
+
+
+def can_calibrate(record: dict | None) -> bool:
+    """Whether the device takes a pan/tilt calibration (`ptz` lists `calibrate`)."""
+    return _has_action_or_flag(record, "ptz", "calibrate", "canCalibrate")
+
+
+def can_talk(record: dict | None) -> bool:
+    """Whether the device takes two-way audio (`camera` lists `talkback`)."""
+    return _has_action_or_flag(record, "camera", "talkback", "canTalk")
+
+
+def can_toss(record: dict | None) -> bool:
+    """
+    Whether the device tosses treats (`treat` lists `toss`).
+
+    The SDK offers the toss only where it confirmed it, so a `treat` camera that
+    only reports its last toss does not list it.
+    """
+    return has_action(record, "treat", "toss")
 
 
 # Properties that stay a PRIMARY control (no entity_category), so they sit in the
@@ -438,6 +494,9 @@ class EufySdkPropertyEntity(EufySdkDeviceEntity):
     # every per-bit switch reading "Ai Detect Type", say.
     _named_by_translation = False
 
+    # The live value a held write replaced, see `prop_value`.
+    _assumed_over: Any = None
+
     def __init__(
         self,
         coordinator: EufySdkDataUpdateCoordinator,
@@ -515,9 +574,12 @@ class EufySdkPropertyEntity(EufySdkDeviceEntity):
     def prop_value(self) -> Any:
         """The held optimistic value if set, else the device's live state."""
         live = self.device.get("state", {}).get(self._prop)
-        # A write-only setting has no live state to fall back to, so the written value
-        # is held. Should the device start reporting one, its report wins.
-        if self._assumed_value is not None and (live is None or not self.write_only):
+        # A write-only setting's live state is empty, or a default that stands in for a
+        # report, so the written value is held while that stays as it was. Should the
+        # device start reporting one, its report wins.
+        if self._assumed_value is not None and (
+            not self.write_only or live == self._assumed_over
+        ):
             return self._assumed_value
         return live
 
@@ -550,6 +612,7 @@ class EufySdkPropertyEntity(EufySdkDeviceEntity):
 
         if latest_write and not report_arrived:
             self._assumed_value = value
+            self._assumed_over = self.device.get("state", {}).get(self._prop)
             self._optimistic_owner = owner
             self.async_write_ha_state()
 
