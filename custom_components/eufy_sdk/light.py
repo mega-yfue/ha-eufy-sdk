@@ -6,6 +6,10 @@ with a colour wheel, not a bare switch + number. On/off + brightness go over
 `device.set` (writable properties); colour goes over the new `device.action` -> the
 SDK's `setColor`, wire-confirmed on this family.
 
+Where the bridge lists `setColorRgbcw`, each pixel's warm-white and cold-white LEDs can
+be set directly too. The light then offers a colour temperature, made from those two
+alone, and RGBWW; Home Assistant converts plain RGB calls to RGBWW itself.
+
 The device reports no authoritative RGB back (a colour write acknowledges publication
 only), so the shown colour is held optimistically. On/off + brightness DO report back,
 but only on the light's realtime push (a cloud poll won't carry them), so after a write
@@ -19,8 +23,10 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import voluptuous as vol
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
+    ATTR_COLOR_TEMP_KELVIN,
     ATTR_EFFECT,
     ATTR_RGB_COLOR,
+    ATTR_RGBWW_COLOR,
     ColorMode,
     LightEntity,
     LightEntityFeature,
@@ -30,6 +36,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util.color import color_temperature_to_rgbww
 
 from .const import DOMAIN, LOGGER
 from .entity import (
@@ -52,6 +59,11 @@ if TYPE_CHECKING:
 POWER = "lightPower"
 BRIGHTNESS = "lightBrightness"  # 0..100 on the wire; HA brightness is 0..255
 RUNNING_EFFECT = "lightCloudEffectId"  # the effect actually playing (0 = none)
+ACTION_COLOR_RGBCW = "setColorRgbcw"
+# The white LEDs' own colour temperatures: about 2650 K and 6250 K by the SDK's
+# calibration table for the T8L02, rounded.
+WARM_KELVIN = 2700
+COLD_KELVIN = 6200
 # Props this platform owns, so the generic switch/number platforms skip them.
 LIGHT_OWNED_PROPS = frozenset({POWER, BRIGHTNESS})
 # Read-only effect internals now shown by name (effect picker + "Light Effect" sensor) —
@@ -164,11 +176,11 @@ class EufySdkCameraLight(EufySdkPropertyEntity, LightEntity):
 
 
 class EufySdkSmartLight(EufySdkDeviceEntity, LightEntity):
-    """A eufy smart-lighting run as a single HA light (on/off + brightness + RGB)."""
+    """A eufy smart-lighting run as a single HA light: on/off, brightness, colour."""
 
     _attr_name = None  # the light IS the device
-    _attr_supported_color_modes: ClassVar[set[ColorMode]] = {ColorMode.RGB}
-    _attr_color_mode = ColorMode.RGB
+    _attr_min_color_temp_kelvin = WARM_KELVIN
+    _attr_max_color_temp_kelvin = COLD_KELVIN
 
     def __init__(
         self,
@@ -180,6 +192,8 @@ class EufySdkSmartLight(EufySdkDeviceEntity, LightEntity):
         super().__init__(coordinator, sn)
         self._attr_unique_id = f"{sn}_light"
         self._rgb: tuple[int, int, int] = (255, 255, 255)
+        self._kelvin: int | None = 4000  # None once a colour is set
+        self._rgbww = color_temperature_to_rgbww(4000, 255, WARM_KELVIN, COLD_KELVIN)
         # Effect gallery (shared, fetched once). Build both directions in one pass.
         self._effect_by_name: dict[str, int] = {}
         self._name_by_id: dict[int, str] = {}
@@ -222,9 +236,55 @@ class EufySdkSmartLight(EufySdkDeviceEntity, LightEntity):
         return round(max(0, min(100, pct)) * 255 / 100)
 
     @property
+    def _has_white(self) -> bool:
+        """Whether the white LEDs can be set on their own (see the module docstring)."""
+        return has_action(self.device, "smartLight", ACTION_COLOR_RGBCW)
+
+    @property
+    def supported_color_modes(self) -> set[ColorMode]:
+        """Colour temperature and RGBWW with direct white control, else RGB."""
+        if self._has_white:
+            return {ColorMode.COLOR_TEMP, ColorMode.RGBWW}
+        return {ColorMode.RGB}
+
+    @property
+    def color_mode(self) -> ColorMode:
+        """White or colour, whichever was set last."""
+        if not self._has_white:
+            return ColorMode.RGB
+        return ColorMode.RGBWW if self._kelvin is None else ColorMode.COLOR_TEMP
+
+    @property
     def rgb_color(self) -> tuple[int, int, int]:
         """The last colour we set — the device reports none back."""
         return self._rgb
+
+    @property
+    def rgbww_color(self) -> tuple[int, int, int, int, int]:
+        """The last red, green, blue, cold-white and warm-white we set."""
+        return self._rgbww
+
+    @property
+    def color_temp_kelvin(self) -> int | None:
+        """The last colour temperature we set, or None after a colour."""
+        return self._kelvin
+
+    async def _send_rgbww(self, rgbww: tuple[int, int, int, int, int]) -> None:
+        """Set all five LEDs of every pixel. HA orders them cold white, warm white."""
+        red, green, blue, cold, warm = rgbww
+        self._assumed_effect = ""  # a plain colour stops any running effect
+        await self.client.action(
+            self._sn,
+            ACTION_COLOR_RGBCW,
+            {
+                "red": red,
+                "green": green,
+                "blue": blue,
+                "warmWhite": warm,
+                "coldWhite": cold,
+            },
+        )
+        self._rgbww = rgbww
 
     @property
     def effect(self) -> str | None:
@@ -248,6 +308,16 @@ class EufySdkSmartLight(EufySdkDeviceEntity, LightEntity):
             self._rgb = (r, g, b)
             self._assumed_effect = ""  # a plain colour stops any running effect
             await client.action(self._sn, "setColor", {"red": r, "green": g, "blue": b})
+        elif ATTR_RGBWW_COLOR in kwargs:
+            await self._send_rgbww(tuple(int(c) for c in kwargs[ATTR_RGBWW_COLOR]))
+            self._kelvin = None
+        elif ATTR_COLOR_TEMP_KELVIN in kwargs:
+            asked = int(kwargs[ATTR_COLOR_TEMP_KELVIN])
+            kelvin = max(WARM_KELVIN, min(COLD_KELVIN, asked))
+            await self._send_rgbww(
+                color_temperature_to_rgbww(kelvin, 255, WARM_KELVIN, COLD_KELVIN)
+            )
+            self._kelvin = kelvin
         if ATTR_BRIGHTNESS in kwargs:
             pct = round(kwargs[ATTR_BRIGHTNESS] * 100 / 255)
             self._assumed_pct = pct

@@ -44,7 +44,7 @@ Entities are built from what each device reports, so you only get what your hard
 - **Events** — motion / person / pet / package / doorbell-ring, as HA events + triggers.
 - **Doorbell sensors** — a *Ringing* binary sensor (on at a press, clears after 30 s) and a
   *Package* binary sensor (on at delivery, stays on if stranded, off when taken; survives restarts).
-- **Lights** — eufy smart lights (on/off, brightness, and RGB colour where supported).
+- **Lights** — eufy smart lights (on/off, brightness, RGB colour, and colour temperature where the light has separate white LEDs).
 - **Sensors** — battery %, signal, and per-device state.
 - **Switches, selects & numbers** — e.g. privacy/enabled, night vision, video/recording quality.
 - **Camera presets** — on pan/tilt cameras with stored positions, a *Preset* select and a *Go to preset*
