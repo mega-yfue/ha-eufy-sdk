@@ -347,6 +347,20 @@ VACUUM_CONSUMABLE_HOURS = frozenset(
         "dirtyWaterFilterHours",
         "robDirtyWaterBasinHours",
         "staFilterTrayHours",
+        "filterMaintenanceHours",
+        "sideBrushMaintenanceHours",
+        "rollingBrushMaintenanceHours",
+        "sensorMaintenanceHours",
+        "rollerMopClothMaintenanceHours",
+        "dustBagMaintenanceHours",
+        "swivelWheelMaintenanceHours",
+        "staFilterTrayMaintenanceHours",
+        "staCleanTrayMaintenanceHours",
+        "midDrumMopWiperMaintenanceHours",
+        "dirtyWaterReservoirFilterMaintenanceHours",
+        "mopMaintenanceHours",
+        "dirtyWaterReservoirMaintenanceHours",
+        "robDirtyWaterBasinMaintenanceHours",
     }
 )
 

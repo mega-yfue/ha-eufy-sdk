@@ -344,10 +344,21 @@ def device_online(record: dict | None, now_ms: float | None = None) -> bool | No
     return not device_offline(rec, now_ms)
 
 
-# Properties whose own name does not say what they are: the doorbell's indoor chime.
+# Properties whose own name is unclear: the doorbell's indoor chime, some vacuum parts.
 _LABELS = {
     "dingdongVolume": "Chime volume",
     "dingdongRingtone": "Chime ringtone",
+    "scraperHours": "Brush Guard Hours",
+    "staFilterTrayHours": "Filter Tray Hours",
+    "staFilterTrayMaintenanceHours": "Filter Tray Maintenance Hours",
+    "staCleanTrayMaintenanceHours": "Cleaning Tray Maintenance Hours",
+    "robDirtyWaterBasinHours": "Dirty Water Reservoir Hours",
+    "robDirtyWaterBasinMaintenanceHours": "Dirty Water Reservoir Maintenance Hours",
+    "dirtyWaterFilterHours": "Robot Sewage Tank Small Filter Hours",
+    "dirtyWaterReservoirMaintenanceHours": "Robot Sewage Tank Maintenance Hours",
+    "dirtyWaterReservoirFilterMaintenanceHours": (
+        "Robot Sewage Tank Small Filter Maintenance Hours"
+    ),
 }
 
 

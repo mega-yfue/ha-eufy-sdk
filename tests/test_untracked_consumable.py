@@ -31,6 +31,10 @@ class UntrackedConsumableTests(unittest.TestCase):
     def test_a_part_missing_from_a_report_is_untracked(self):
         self.assertTrue(untracked_consumable(REPORT, TANK))
 
+    def test_a_maintenance_counter_missing_from_a_report_is_untracked(self):
+        cloth = "rollerMopClothMaintenanceHours"
+        self.assertTrue(untracked_consumable({**REPORT, cloth: None}, cloth))
+
     def test_a_part_at_zero_hours_is_tracked(self):
         self.assertFalse(untracked_consumable({**REPORT, TANK: 0}, TANK))
 
