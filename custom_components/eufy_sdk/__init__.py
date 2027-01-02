@@ -25,6 +25,7 @@ from .alarm_sync import (
 )
 from .api import EufySdkApiClient
 from .arming_sync import apply_arming_mode_event
+from .availability_sync import apply_availability_event
 from .const import (
     ALARM_AUTO_CLEAR_SECONDS,
     CONF_HOST,
@@ -222,8 +223,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: EufySdkConfigEntry) -> b
     def _on_event(evt: dict) -> None:
         event = evt.get("event")
 
-        if event == "propertyChanged":
-            _apply_property_changed(hass, entry, coordinator, evt)
+        _apply_property_changed(hass, entry, coordinator, evt)
+        apply_availability_event(coordinator, evt)
 
         # Fire after applying direct state so entity listeners reacting to the bus
         # already see the new coordinator value.
