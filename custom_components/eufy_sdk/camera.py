@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
-from homeassistant.components.camera import Camera, CameraEntityFeature
+from homeassistant.components.camera import Camera, CameraEntityFeature, StreamType
 
 try:
     from homeassistant.components.camera import CameraEntityCapabilities
@@ -32,6 +33,7 @@ from .snapshot_policy import snapshot_url
 if TYPE_CHECKING:
     from typing import Any
 
+    from homeassistant.components.camera import CameraCapabilities
     from homeassistant.components.stream import Stream
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -238,6 +240,22 @@ class EufySdkCamera(CoordinatorEntity["EufySdkDataUpdateCoordinator"], Camera):
         def camera_entity_capabilities(self) -> CameraEntityCapabilities:
             """Declare two-way audio where the restream carries the talk backchannel."""
             return CameraEntityCapabilities(two_way_audio=self._two_way_audio())
+
+    @property
+    def camera_capabilities(self) -> CameraCapabilities:
+        """
+        Offer a battery camera's live view over WebRTC only, where that is available.
+
+        HLS needs the stream worker, which async_create_stream refuses for a battery
+        camera. A browser whose WebRTC failed then showed that refusal as the error.
+        """
+        capabilities = super().camera_capabilities
+        types = capabilities.frontend_stream_types
+        if StreamType.WEB_RTC not in types or not on_battery_power(
+            self.coordinator.data.get(self._sn)
+        ):
+            return capabilities
+        return replace(capabilities, frontend_stream_types=types - {StreamType.HLS})
 
     async def stream_source(self) -> str:
         """

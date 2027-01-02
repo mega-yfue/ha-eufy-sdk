@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
-from homeassistant.components.camera import Camera
+from homeassistant.components.camera import Camera, StreamType
 
 from custom_components.eufy_sdk.camera import EufySdkCamera
 
@@ -56,6 +56,25 @@ class BatteryCameraStreamTests(unittest.IsolatedAsyncioTestCase):
         cam = _camera(MAINS)
         with patch.object(Camera, "async_create_stream", AsyncMock(return_value="s")):
             self.assertEqual(await cam.async_create_stream(), "s")
+
+    async def test_live_view_offers_hls_only_where_the_stream_worker_may_run(self):
+        both = {StreamType.HLS, StreamType.WEB_RTC}
+        for sn, offered in (
+            (BATTERY, {StreamType.WEB_RTC}),
+            (LEGACY_BATTERY, {StreamType.WEB_RTC}),
+            (MAINS, both),
+            (LEGACY_MAINS, both),
+        ):
+            cam = _camera(sn)
+            cam._webrtc_provider = Mock()  # noqa: SLF001
+            # Read twice: Home Assistant caches its own answer.
+            for _ in range(2):
+                types = cam.camera_capabilities.frontend_stream_types
+                self.assertEqual(types, offered)
+
+    async def test_without_webrtc_a_battery_camera_keeps_what_ha_offers(self):
+        types = _camera(BATTERY).camera_capabilities.frontend_stream_types
+        self.assertEqual(types, {StreamType.HLS})
 
     async def test_without_the_power_field_the_capability_and_level_decide(self):
         self.assertFalse(await self._starts_worker(LEGACY_BATTERY))
