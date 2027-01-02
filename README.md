@@ -83,6 +83,13 @@ bridge can read motion from the station's history with `EUFY_MOTION_HISTORY_POLL
 dev add-on, the `motion_history_poll_ms` option). Motion then arrives up to about a minute
 late.
 
+## Live view works in the app, but not in a browser
+
+Battery cameras play only over WebRTC, and a browser extension can block that. If live view
+works in the Home Assistant app but not in your browser, turn off VPN, ad blocking and privacy
+extensions, then open the camera again. With the Proton VPN extension connected, for example,
+the video [did not start](https://github.com/mega-yfue/ha-eufy-sdk-bridge/issues/189).
+
 ## Detection switches on NVR cameras
 
 On T8E00 and T8P10 cameras connected to a T8N00, the five detection switches keep their
